@@ -1,0 +1,68 @@
+import {useEffect,useState} from 'react';
+import {inspect} from '../core/validate';
+import {allowed} from '../core/path';
+import type {Props} from './RepositoryBrowser';
+import type {Revision,Difference,Entry} from '../providers/types';
+import type {Item} from '../core/draft';
+import {DiffView} from './DiffView';
+export function Timeline({state:s}:Props){
+  const {d,run,service,confirmAction,notify,patch}=s;
+  const {provider,repo,branch}=d,api=service(provider);
+  const [page,turn]=useState(1),[commits,set]=useState<Revision[]>(),[error,warn]=useState('');
+  const [target,type]=useState(''),[revision,pick]=useState<Revision>(),[changes,show]=useState<Difference[]>();
+  useEffect(()=>{
+    let active=true;
+    set(undefined);warn('');
+    api.commits(repo,branch,page).then(rows=>{if(active)set(rows);}).catch(e=>{if(active){s.expire(e);warn(e.message);}});
+    return ()=>{active=false;};
+  },[page]);
+  const blob=(entry?:Entry)=>entry?api.readBlob(repo,entry.sha):Promise.resolve(new Blob());
+  const regular=(e?:Entry)=>!e||e.mode==='100644'||e.mode==='100755';
+  function compare(c?:Revision){
+    run('Comparing files',async()=>{
+      const left=c?c.parents[0]||'':await api.head(repo,branch);
+      const right=c?c.sha:await api.head(repo,target);
+      if(!right||left===null) throw Error('Choose initialized branches.');
+      show(await api.compare(repo,left,right));pick(c);
+    });
+  }
+  function undo(c:Revision,rows:Difference[]){
+    confirmAction('Stage revert',`Undo ${c.title} (${c.sha.slice(0,8)}) on ${repo} / ${branch} by staging ${rows.length} inverse changes. Review and push to add a new commit. History will not be erased.`,()=>run('Checking later commits',async()=>{
+      if(d.items.length||d.message) throw Error('Finish or export and clear the current draft first.');
+      const items:Item[]=[];
+      for(const {path,before,after} of rows){
+        if(!allowed(path)||!regular(before)||!regular(after)||before&&before.mode!== (after?.mode||'100644')) throw Error(`Cannot safely restore ${path}. Revert on the provider.`);
+        items.push({path,file:await blob(before),remove:before?undefined:true,base:after?.sha});
+      }
+      const draft={...d,items,message:`Revert “${c.title}”`};
+      await inspect(draft);
+      const now=await api.review(draft);
+      if(rows.some(r=>now.blobs.get(r.path)!==r.after?.sha))throw Error('A later commit touched these files. Restore individual files instead.');
+      const revert=api.revertCommit,head=now.sha;
+      if(revert&&head){
+        const paths=rows.map(r=>(!r.before?'Delete ':!r.after?'Restore ':'Replace ')+r.path).join(' · ');
+        confirmAction('Confirm revert',`${repo} / ${branch} at ${head.slice(0,8)}: ${paths}. Add a new reverse commit without erasing history. Revert that commit to undo.`,()=>run('Reverting commit',async()=>{
+          const url=await revert(repo,branch,c.sha,head);
+          s.log(old=>[{url,title:draft.message,target:`${provider} · ${repo} · ${branch}`,date:new Date().toLocaleString()},...old].slice(0,100));
+          s.refresh(n=>n+1);notify('Revert committed.');
+        }));
+      }else {patch({items,message:draft.message});notify('Revert staged. Review & push to finish.');}
+    }));
+  }
+  if(changes)return <div className="remote">
+    <button onClick={()=>show(undefined)}>← Back to history</button>
+    <strong>{revision?revision.title:`${branch} → ${target}`} · {changes.length} files</strong>
+    {revision&&revision.parents.length<=1&&changes.length>0&&<button onClick={()=>undo(revision,changes)}>Undo this commit · revert</button>}
+    {changes.map(({before,after,path})=><article key={path}>
+      <DiffView label={`${!before?'New':!after?'Deleted':'Changed'} · ${path}`} onError={s.expire} load={()=>Promise.all([blob(before),blob(after)])}/>
+      {regular(after||before)&&allowed(path)&&<button onClick={()=>run('Restoring file',async()=>{await s.add([{path,file:await blob(after||before)}]);})}>Stage {after?'this version':'previous version'}</button>}
+    </article>)}
+  </div>;
+  return <div className="remote">
+    <label>Compare {branch} to<input placeholder="Other branch" value={target} onChange={e=>type(e.target.value)}/></label>
+    <button disabled={!target} onClick={()=>compare()}>Compare branch tips</button>
+    {error||(!commits?'Loading history…':!commits.length?'No more commits.':'')}
+    {commits?.map(c=><article key={c.sha}><button onClick={()=>compare(c)}>{c.title}</button><small>{c.author} · {new Date(c.date).toLocaleString()} · <a href={/^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\//.test(c.url)?c.url:undefined} target="_blank" rel="noreferrer">{c.sha.slice(0,8)} ↗</a></small></article>)}
+    <div className="tools"><button disabled={page===1} onClick={()=>turn(page-1)}>Newer</button>{page}<button disabled={commits?.length!==30} onClick={()=>turn(page+1)}>Older</button></div>
+  </div>;
+}

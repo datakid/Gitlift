@@ -1,7 +1,8 @@
-import { Layers } from "lucide-react";
+import { Layers,Mountain } from "lucide-react";
 export const logo =
   "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+CiAgPHN0eWxlPkBtZWRpYSAocHJlZmVycy1jb2xvci1zY2hlbWU6ZGFyayl7LmJne2ZpbGw6I2UyZThmMH0uZmd7c3Ryb2tlOiMwZjE3MmF9LnJvb3R7ZmlsbDojMGYxNzJhfS5ub2Rle2ZpbGw6IzA1OTY2OX19PC9zdHlsZT4KICA8cmVjdCBjbGFzcz0iYmciIHdpZHRoPSIzMiIgaGVpZ2h0PSIzMiIgcng9IjgiIGZpbGw9IiMwZjE3MmEiLz4KICA8ZyBjbGFzcz0iZmciIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2Y4ZmFmYyIgc3Ryb2tlLXdpZHRoPSIyLjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+CiAgICA8cGF0aCBkPSJNMTIgMjRWOU03LjUgMTMuNSAxMiA5bDQuNSA0LjVNMTIgMjBjMC00LjUgOC41LTMgOC41LTguNSIvPgogIDwvZz4KICA8Y2lyY2xlIGNsYXNzPSJyb290IiBjeD0iMTIiIGN5PSIyNCIgcj0iMi42IiBmaWxsPSIjZjhmYWZjIi8+CiAgPGNpcmNsZSBjbGFzcz0ibm9kZSIgY3g9IjIwLjUiIGN5PSIxMSIgcj0iMi42IiBmaWxsPSIjMzRkMzk5Ii8+Cjwvc3ZnPgo=";
 export function Mark({ name }: { name: string }) {
+  if(name==='Codeberg')return <Mountain/>;
   if (name === "Both") return <Layers />;
   return name === "GitHub" ? (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

@@ -39,7 +39,7 @@ export async function backup(d: Draft) {
   const url = URL.createObjectURL(
     payload({
       ...d,
-      items: d.items.map(({ path }, i) => ({ path, data: data[i] })),
+      items: d.items.map(({ path, from, remove, base }, i) => ({ path, from, remove, base, data: data[i] })),
     }),
   );
   const a = document.createElement("a");

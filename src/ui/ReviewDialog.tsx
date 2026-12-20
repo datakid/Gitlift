@@ -1,48 +1,32 @@
-import { ArrowUp } from "lucide-react";
-import { bytes } from "../state/useWorkspace";
-import type { WorkspaceState } from "../state/useWorkspace";
-export function ReviewDialog({ state }: { state: WorkspaceState }) {
-  const { modal, review, d, total, destinations, busy, push } = state;
-
-  return (
-    <>
-      {modal === "Review push" && review && (
-        <>
-          <strong>{d.message}</strong>
-          <p>
-            {d.items.length} files · {bytes(total)}
-            {d.mirror
-              ? " · Two separate commits, GitHub first. A successful commit can’t be rolled back automatically."
-              : ""}
-          </p>
-          {destinations.map((t, k) => (
-            <div key={t.provider}>
-              <strong>
-                {t.provider} · {t.repo} / {t.branch}
-                {!review[k].sha && " · First commit"}
-              </strong>
-              <p>
-                {d.items.filter((i) => review[k].existing.has(i.path)).length}{" "}
-                existing files will be overwritten.{" "}
-                {review[k].sha &&
-                  "Restore previous versions with a revert on the provider."}
-              </p>
-              <div className="options">
-                {d.items.map((i) => (
-                  <p key={i.path}>
-                    {review[k].existing.has(i.path) ? "Replace" : "Add"} ·{" "}
-                    {i.path}
-                  </p>
-                ))}
-              </div>
-            </div>
-          ))}
-          <button className="primary" disabled={!!busy} onClick={push}>
-            <ArrowUp />
-            Confirm push
-          </button>
-        </>
-      )}
-    </>
-  );
+import {lazy,Suspense,useState} from 'react';
+import {DiffView} from './DiffView';
+import type {WorkspaceState} from '../state/useWorkspace';
+const Editor=lazy(()=>import('./Editor'));
+export function ReviewDialog({state}:{state:WorkspaceState}){
+  const {modal,review,d,destinations,busy,push,warning,checked,prepare}=state;
+  const [merge,edit]=useState<{snapshot:typeof review;key:string;original:Blob}>();
+  const [proposal,set]=useState<{snapshot:typeof review;source:string;title:string;description:string}>();
+  const pitch=proposal&&proposal.snapshot===review?proposal:undefined;
+  const [accepted,accept]=useState<typeof review>();
+  if(modal!=='Review push') return null;
+  if(!review) return warning&&!busy?<button className="outlineBtn" onClick={()=>{checked.current.set(warning.file,warning.path);prepare();}}>I checked {warning.path} for secrets — include it anyway this session</button>:null;
+  const conflicts=review.some(r=>r.rows.some(row=>row.conflict));
+  const changed=review.some(r=>r.changes.length);
+  return <><strong>{d.message}</strong>
+    {d.mirror&&<p>Two independent destinations, GitHub first. A completed commit stays in history.</p>}
+    {destinations.map((t,k)=><div key={t.provider+review[k].sha}>
+      <strong>{t.provider} · {t.repo} / {t.branch} · {review[k].sha?.slice(0,8)||'First commit'}</strong>
+      <p>{review[k].upserts.length} files to write · {review[k].deletions.length} to delete. Undo with a new revert commit.</p>
+      {review[k].rows.map(({item,status,old,conflict})=>status==='No change'?<p key={item.path}>No change · {item.path}</p>:<div key={item.path}>
+        {conflict&&<p className="error">Remote file changed since staging. Check the latest version below.</p>}
+        {conflict&&!item.remove&&old&&(merge&&merge.snapshot===review&&merge.key===t.provider+item.path?<Suspense fallback="Loading editor…"><Editor original={merge.original} file={item.file} save={file=>{state.patch({items:d.items.map(i=>i===item?{...i,file,base:old}:i)});edit(undefined);state.open();state.notify('Merged file staged. Review again before pushing.');}}/></Suspense>:<button disabled={!!busy} className="outlineBtn" onClick={()=>state.run('Reading latest file',async()=>edit({snapshot:review,key:t.provider+item.path,original:await state.service(t.provider).readBlob(t.repo,old)}))}>Resolve in editor</button>)}
+        {merge?.snapshot===review&&merge.key===t.provider+item.path&&<button onClick={()=>edit(undefined)}>Cancel editing</button>}
+        <DiffView label={`${status} · ${item.from?item.from+' → ':''}${item.path}`} onError={state.expire} load={async()=>[old?await state.service(t.provider).readBlob(t.repo,old):new Blob(),item.remove?new Blob():item.file]}/>
+      </div>)}
+    </div>)}
+    {!d.mirror&&review[0].sha&&changed&&<><button disabled={!!busy} className="outlineBtn" onClick={()=>set(pitch?undefined:{snapshot:review,source:'',title:d.message.split('\n')[0],description:d.message})}>{pitch?'Cancel proposal':`Propose changes to ${d.branch}`}</button>
+      {pitch&&<><label>New branch<input disabled={!!busy} value={pitch.source} onChange={e=>set({...pitch,source:e.target.value})}/></label><label>Proposal title<input disabled={!!busy} value={pitch.title} onChange={e=>set({...pitch,title:e.target.value})}/></label><label>Description<textarea disabled={!!busy} value={pitch.description} onChange={e=>set({...pitch,description:e.target.value})}/></label><p>Create {pitch.source||'a new branch'}, commit there and open a request into {d.branch}. The target stays unchanged until merge.</p></>}
+    </>}
+    {conflicts&&accepted!==review?<button className="outlineBtn" onClick={()=>accept(review)}>Apply my changes over the latest versions</button>:<button className="primary" disabled={!!busy||!changed||merge?.snapshot===review} onClick={()=>push(pitch)}>{pitch?'Create branch, push & propose':changed?'Confirm push':'Nothing to push'}</button>}
+  </>;
 }

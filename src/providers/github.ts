@@ -1,3 +1,6 @@
+import {history} from './history';
+import {proposals} from './proposals';
+import {read} from './blob';
 import { githubPayload } from "../core/commit";
 import { http } from "./http";
 import { checkChanges, parts, enc, moved, resolveHead, review } from "./shared";
@@ -21,6 +24,10 @@ export function github(token: string): GitProvider {
       () => branches(repo),
     );
   const api: GitProvider = {
+    ...history('GitHub',token,base,()=>api),
+    ...proposals('GitHub',token,base),
+    child:entry=>entry.sha,
+    readBlob:(repo,sha)=>read('GitHub',repo,sha,()=>request('GET',base(repo)+'/git/blobs/'+enc(sha))),
     branches,
     head,
     async login() {

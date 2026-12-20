@@ -1,3 +1,4 @@
+import {lazy,Suspense} from 'react';
 import { LoaderCircle, X } from "lucide-react";
 import { allowed } from "../core/validate";
 import { dropped } from "./files";
@@ -12,6 +13,7 @@ import { Session } from "./Session";
 import { Toasts } from "./Toasts";
 
 import type { WorkspaceState } from "../state/useWorkspace";
+const Editor=lazy(()=>import('./Editor'));
 export function AppShell({ state }: { state: WorkspaceState }) {
   const {
     modal,
@@ -111,7 +113,10 @@ export function AppShell({ state }: { state: WorkspaceState }) {
                     onChange={(e) => rename(e.target.value)}
                   />
                 </label>
-                <pre>{preview}</pre>
+                <Suspense fallback={<pre>{preview}</pre>}><Editor file={selected.file} save={file=>{
+                  if(!allowed(path)||d.items.some(i=>i!==selected&&i.path===path))return state.warn('Choose a unique safe path.');
+                  patch({items:d.items.map(i=>i===selected?{...i,path,file}:i)});open();
+                }}/></Suspense>
                 <button
                   className="primary"
                   disabled={
@@ -127,7 +132,7 @@ export function AppShell({ state }: { state: WorkspaceState }) {
                     open();
                   }}
                 >
-                  Save path
+                  Save path only
                 </button>
               </>
             )}

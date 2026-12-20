@@ -6,7 +6,8 @@ import { inspect } from "../core/validate";
 import { filterItems } from "../core/ignore";
 import { type Item, type Draft } from "../core/draft";
 import { backup } from "../ui/files";
-import type { Review } from "../providers/types";
+import {plan,type Plan} from '../core/plan';
+import {SecretWarning} from '../core/validate';
 import { ProviderError } from "../providers/http";
 export const bytes = (n: number) =>
   n < 1024
@@ -16,7 +17,7 @@ export const bytes = (n: number) =>
       : (n / 1048576).toFixed(1) + " MB";
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
 const themes = ["System", "Light", "Dark"];
-const hosts = ["GitHub", "GitLab"];
+const hosts = ['GitHub','GitLab','Codeberg'];
 
 export function useWorkspace() {
   const auth = useAccounts();
@@ -64,7 +65,10 @@ export function useWorkspace() {
     [error, warn] = useState(""),
     [drag, hover] = useState(false),
     [note, say] = useState("");
-  const [review, compare] = useState<Review[]>(),
+  const checked=useRef(new WeakMap<Blob,string>());
+  const [warning,flag]=useState<SecretWarning>();
+  const [revision,refresh]=useState(0);
+  const [review, compare] = useState<Plan[]>(),
     [index, highlight] = useState(0),
     [preview, view] = useState(""),
     [path, rename] = useState(""),
@@ -92,7 +96,7 @@ export function useWorkspace() {
   }, [d.items.length]);
   const root = d.items[0]?.path.split("/")[0] + "/";
   const canStrip =
-    d.items.length > 0 && d.items.every((i) => i.path.startsWith(root));
+    d.items.length > 0 && d.items.every((i) => !i.remove && !i.from && !i.base && i.path.startsWith(root));
   const total = d.items.reduce((s, i) => s + i.file.size, 0);
   function notify(text: string) {
     say(text);
@@ -117,7 +121,7 @@ export function useWorkspace() {
     try {
       localStorage.setItem("lift-theme", theme);
     } catch {
-      /* Private browsing may disable storage. */
+
     }
   }, [theme]);
   useEffect(() => {
@@ -177,6 +181,7 @@ export function useWorkspace() {
   }
   function connect(p = d.provider, next = false) {
     choose(p);
+    auth.retain(false);
     afterLogin(next);
     open("Connect account");
   }
@@ -210,34 +215,58 @@ export function useWorkspace() {
     open("Review push");
     compare(undefined);
     run("Checking files and destinations", async () => {
-      await inspect(d);
+      flag(undefined);
+      try { await inspect(d,checked.current); }
+      catch(e){ if(e instanceof SecretWarning) flag(e); throw e; }
       compare(
         await Promise.all(
-          destinations.map((t) => service(t.provider).review(t)),
+          destinations.map((t) => plan(t,service(t.provider))),
         ),
       );
     });
   }
-  function push() {
+  const [proposalUrl,link]=useState('');
+  async function movedReview(t:Draft,previous:Plan){
+    const next=await plan(t,service(t.provider));
+    for(const row of next.rows) {
+      if(row.old!==previous.blobs.get(row.item.from||row.item.path)&&row.status!=='No change') row.conflict=true;
+    }
+    refresh(n=>n+1);
+    return next;
+  }
+  function push(pitch?:import('../providers/types').Pitch) {
     if (!review) return;
     run("Pushing changes", async () => {
-      const data = await contents(d.items, (done) =>
-        wait(`Preparing files · ${Math.floor((100 * done) / (total || 1))}%`),
-      );
+      link('');
+      if(pitch){
+        if(d.mirror||!review[0].sha||!pitch.title.trim()||!pitch.source.trim()) throw Error('Choose one initialized repository, a new branch and a title.');
+        await inspect({...d,items:[],message:pitch.title+'\n'+pitch.description});
+      }
+      for(const [i,t] of destinations.entries()) {
+        if(await service(t.provider).head(t.repo,t.branch)!==review[i].sha){
+          compare(undefined);
+          const next=await Promise.all(destinations.map((target,j)=>movedReview(target,review[j])));
+          compare(next);
+          throw Error(`${t.provider} branch changed. Latest differences loaded. Review before confirming again.`);
+        }
+      }
+      if(pitch) await service(d.provider).createBranch(d.repo,pitch.source,review[0].sha!);
       for (const [i, t] of destinations.entries()) {
         wait(`Pushing to ${t.provider}`);
         try {
+          if (!review[i].changes.length) continue;
+          const data=await contents(review[i].upserts, done=>wait(`Preparing ${t.provider} · ${bytes(done)}`));
           const { url } = await service(t.provider).commit(
             t.repo,
-            t.branch,
+            pitch?.source||t.branch,
             {
               expectedHead: review[i].sha,
               message: t.message,
-              upserts: t.items.map(({ path }, index) => ({
+              upserts: review[i].upserts.map(({ path }, index) => ({
                 path,
                 base64: data[index],
               })),
-              deletions: [],
+              deletions: review[i].deletions,
             },
             review[i].existing,
           );
@@ -246,7 +275,7 @@ export function useWorkspace() {
               {
                 url,
                 title: t.message,
-                target: t.provider + " · " + t.repo + " · " + t.branch,
+                target: t.provider + " · " + t.repo + " · " + (pitch?.source||t.branch),
                 date: new Date().toLocaleString(),
               },
               ...old,
@@ -256,8 +285,13 @@ export function useWorkspace() {
           compare(undefined);
           if (i) update(t);
           expire(e);
+          if(!pitch&&e instanceof Error&&e.message.includes('Branch changed')){
+            const next=await movedReview(t,review[i]);
+            compare(i?[next]:[next,...review.slice(1)]);
+          }
           throw Error(
-            (i ? "GitHub succeeded. Only GitLab remains staged. " : "") +
+            (pitch?`Created ${pitch.source}. Check its history before retrying. `:'')+
+            (i ? `GitHub ${review[0].changes.length?'succeeded':'needed no changes'}. Only GitLab remains staged. ` : "") +
               t.provider +
               ": " +
               (e instanceof Error ? e.message : "Push failed") +
@@ -265,8 +299,13 @@ export function useWorkspace() {
           );
         }
       }
+      refresh(n=>n+1);
       patch({ items: [], message: "" });
-      open("Push successful");
+      open('Push successful');
+      if(pitch){
+        try { link(await service(d.provider).openProposal(d.repo,d.branch,pitch)); }
+        catch(e){expire(e); throw Error(`Committed on ${pitch.source}. Proposal not confirmed. Check the provider before opening one manually.`);}
+      }
     });
   }
   function exportDraft() {
@@ -319,6 +358,7 @@ export function useWorkspace() {
   const match = (s: string) => s.toLowerCase().includes(query.toLowerCase());
   const filtered = commands.filter(([a, b]) => match(a + " " + b));
   const key = useEffectEvent((e: KeyboardEvent) => {
+    if((e.target as Element).closest?.('.cm-editor'))return;
     if (e.key === "Escape") {
       toggle("");
       if (!busy) open();
@@ -348,7 +388,7 @@ export function useWorkspace() {
     } else if (
       k === "?" &&
       !modal &&
-      !(e.target as Element).closest("textarea,input")
+      !(e.target as Element).closest('textarea,input,[contenteditable]')
     )
       open("Help & privacy");
   });
@@ -379,7 +419,7 @@ export function useWorkspace() {
     drag,
     hover,
     note,
-    review,
+    review, proposalUrl, warning, checked, revision, refresh, expire,
     index,
     highlight,
     preview,

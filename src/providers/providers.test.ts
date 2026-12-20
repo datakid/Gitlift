@@ -79,6 +79,7 @@ it("walks only relevant trees once and never requests a recursive listing", asyn
   expect(await getProvider("GitHub", "").review(draft)).toEqual({
     sha: "abc",
     existing: new Set(["src/a"]),
+    blobs: new Map([["src/a", "f"]]),
   });
   expect(paths.map((p) => p.split("/").pop())).toEqual([
     "main",

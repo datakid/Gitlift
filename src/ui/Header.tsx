@@ -81,7 +81,7 @@ export function Header({ state }: { state: WorkspaceState }) {
               {Object.keys(accounts).length ? (
                 <>
                   <Link2 />
-                  {Object.keys(accounts).length === 2
+                  {Object.keys(accounts).length > 1
                     ? "Accounts"
                     : Object.values(accounts)[0].user}
                 </>

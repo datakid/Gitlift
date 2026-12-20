@@ -1,41 +1,51 @@
 # GitLift
 
-Push files and folders to GitHub, GitLab.com, or both from a static browser app. No terminal, local Git checkout, GitLift server, analytics, telemetry, third-party scripts, hosted fonts, or CDN required.
+Browser workspace for GitHub, GitLab.com and Codeberg. Based on the active Phase 0 application in [datakid/Gitlift](https://github.com/datakid/Gitlift) (main tree inspected at `4c86ec0952dddc6c1dad752efc9092828d1ae2d5`). This is an independent source workspace, not a commit to that repository or a deployed release.
 
-## Push a change
+## Run and validate
 
-1. Drop files or folders into **Staged files**, or use **Browse files** / **Add folder**. Click a file for a text-only preview and path editing. Matching staged paths replace earlier entries only after confirmation. **Use folder contents only** removes the outer directory.
-2. Pick a provider, repository and branch. **Connect account** or the repository picker prompts for a personal access token.
-3. Write a commit message. Click **Review & push**, check the destinations and every addition and replacement, then **Confirm push**.
+Use Node 22.12+ and npm in the extracted project directory:
 
-**Both** writes two independent commits, GitHub first. If GitHub succeeds and GitLab fails, only GitLab stays staged. There is no automatic rollback. Check remote history after a network interruption before retrying.
+```sh
+npm install
+npm run typecheck
+npm test
+npm run build
+npm run preview
+```
 
-**Ctrl/⌘ K** opens commands; **Ctrl/⌘ O** adds files, **Ctrl/⌘ Shift O** adds a folder, **Ctrl/⌘ M** focuses the message, **Ctrl/⌘ Enter** starts review and **Ctrl/⌘ S** exports a backup. **?** opens help. **Session** manages local drafts and **History** links to successful pushes from this browser, not the full remote history.
+Use `npm run dev` for development. The dependency list changed: generate and review the new package-lock.json before switching to `npm ci`. Build runs TypeScript first. Serve only `dist/` over HTTPS, not the raw project. The source-only static preview runs `source.js` for file inspection and ZIP export. Vite replaces that entry with `src/main.tsx` in dev and production. Production uses separate local assets, lazy CodeMirror chunks and `script-src 'self'`. Dev permits Vite's React refresh preamble. There is no service worker, telemetry, hosted font or runtime CDN.
+
+`src/main.tsx` → `App.tsx` → `ui/AppShell.tsx`. Core validation, draft restore, encoding, Git hashes, line comparisons and commit planning live in `src/core`. `src/providers` supplies transport and host adapters. `src/state` handles drafts, accounts and workflow. `src/ui` holds components. `diff` supplies bounded line diffs; CodeMirror view/state provide editing, commands add undo and key bindings, merge provides the conflict view. Vitest runs local tests, not real pushes. The old singlefile plugin and unused utilities are not needed.
+
+## Use the workspace
+
+1. Select GitHub, GitLab, Codeberg or Both (GitHub + GitLab). Connect and pick a repository and branch. Drop files or folders into Changes, or use the file and folder pickers. Staged paths can be edited. Removing a staged item does not delete a remote file.
+2. Repository reads a snapshot, opening folders on demand. View, download or edit ordinary files, or stage a rename or deletion. Private paths and special entries are restricted. Use the refresh button after external changes. In Both mode the browser shows GitHub; review checks both destinations independently.
+3. Enter a commit message and choose Review & push. No change means the Git blob SHA matches, so the file is omitted. Expand a row for counts and line differences. A rename writes the destination and deletes the old path. If the branch moved, inspect the refreshed review, resolve text conflicts or explicitly accept applying your version. Review again after editing. Confirm only when the target, files and message are correct.
+4. For one initialized repository, use Branches & proposals to create a branch or inspect open proposals. During review choose Propose changes to create a branch, commit and request a merge. These are separate provider operations: if one fails, check the branch and request list before retrying. Review files and checks on the provider before merging, squashing or closing.
+5. Commit history shows 30 entries per page. Select one for a first-parent comparison or compare two branch tips. Restore a file by staging its past content. Undo a non-merge commit from an empty draft. GitHub and Codeberg stage inverse changes for review. GitLab uses its revert endpoint after confirmation, a dry run and another head check. Undo adds history, never rewrites it. Later edits to the same paths, unsupported modes or file/directory changes may require manual resolution.
+6. History in the top bar is local push history. Session manages backup, restore and local reset. Ctrl/⌘ K opens commands, Ctrl/⌘ O adds files, Ctrl/⌘ Shift O adds a folder, Ctrl/⌘ M focuses the message, Ctrl/⌘ Enter starts review, Ctrl/⌘ S exports a backup, and ? opens help. Stage editor changes before leaving the editor.
 
 ## Access and privacy
 
-- **GitHub:** [fine-grained token](https://github.com/settings/personal-access-tokens/new), selected repositories, **Contents: Read and write**. Workflow changes may require additional permissions. Authorize organization SSO if required.
-- **GitLab.com:** [personal access token](https://gitlab.com/-/user_settings/personal_access_tokens) with `api` scope. This grants broad access; use a short expiry. OAuth is not part of this release.
-- Connection tokens live in memory only until disconnect or reload. Only the chosen providers receive API requests, directly from the browser. Review reads remote metadata. File contents are uploaded only after confirmation.
-- Draft files, paths, message, destinations and local push history are stored in this origin’s IndexedDB under `gitlift-v1` using the original `{d, logs}` structure. `lift-theme` in localStorage holds the theme. Keep the same origin to access existing drafts. Changes are debounced; hiding the page triggers a best-effort save. Wait for **Saved locally** before closing the page. Browser storage can be evicted. **Session → Export JSON** contains file contents and settings, **unencrypted**, not your connection tokens or history. Protect backups. On shared devices, use **Session → Local storage → Reset workspace** before leaving.
-- GitLift filters unsafe paths, common private files and nested `.gitignore` rules supplied with the drop. It checks for path conflicts and common credential patterns before upload. Check for other secrets yourself, especially in archives. Browser memory, storage, timeouts, provider size limits and branch rules apply. Use Git LFS for oversized files.
+- GitHub: use a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for selected repositories with Contents read/write and, for proposals, Pull requests read/write. Workflow files and SSO can require additional authorization.
+- GitLab: [personal token](https://gitlab.com/-/user_settings/personal_access_tokens) with `api`. Use a short expiry. Optional public-client OAuth uses PKCE. Register the exact app URL without a query or fragment, disable confidential-client mode, and set `VITE_GITLAB_CLIENT_ID` before building. The app requests `api` because `read_api write_repository` does not cover REST writes for commits and merge requests. This is broad access. Do not enable it if inappropriate.
+- Codeberg: [application token](https://codeberg.org/user/settings/applications) for user reads and repository writes, plus proposal permissions as needed. Use initialized repositories. This adapter targets Codeberg's Forgejo API, not arbitrary self-hosted servers.
+- GitHub App sign-in is off by default. Only configure `VITE_GITHUB_APP_CLIENT_ID` after registering the callback and separately hosting `exchange/github.mjs` at the same origin's `/oauth/github`. It needs `CLIENT_ID`, a server-only `CLIENT_SECRET` and the exact `REDIRECT_URI`. Do not place secrets in Vite variables. The optional exchange receives the code and verifier and returns only the token; it does not proxy repository data or write logs. Disable request/body logging at the host. No exchange service is provisioned here.
+- OAuth state and verifier are held in sessionStorage (`gitlift-oauth`) and consumed on callback. Access tokens default to memory until reload/disconnect. Explicit tab retention uses `gitlift-tab` in sessionStorage. Browser session restoration may restore this storage. Disconnect on shared devices. An expired token requires reconnection. Only selected providers receive authenticated repository requests. File contents are sent after confirmation. Paths, branch and other metadata are used during review.
+- IndexedDB through idb-keyval keeps the original `gitlift-v1` record `{d, logs}`. Optional staged item fields `from`, `remove` and `base` record rename, deletion and source revision. Older drafts load without a key change. `lift-theme` stays in localStorage. An additional `gitlift-text-cache` holds up to 32 remote UTF-8 blobs of up to 64 KiB each by provider, repository and SHA. Reset workspace also clears this cache. Use the same origin and browser profile for saved drafts. Wait for Saved locally before closing. Storage may be evicted. JSON backups include unencrypted file contents and settings but not account tokens, overrides, cached files or history. Keep them private.
+- Path rules, nested .gitignore filtering, duplicate/conflict checks and credential scanning remain active. A false positive may be overridden for only that file object and path during the session. Do not override real secrets. Check archives and other unrecognized formats manually.
 
-## Provider safeguards and limits
+## Limits and release checks
 
-- Review walks only directories needed for staged paths at the reviewed commit. Symlinks, submodules and file/folder conflicts block unsafe replacements. An incomplete single-directory listing fails closed.
-- Existing GitHub branches use one GraphQL commit with `expectedHeadOid`. GitLab batches actions into one commits request, verifies the branch immediately before writing and supplies `last_commit_id` for existing files (six lookups at a time). GitLab's REST endpoint does not provide an equivalent atomic branch-wide expected-head condition; an unrelated change can race the final check. No force pushes or history rewriting.
-- Empty repositories: the app checks that no branches exist, previews a first commit and checks again before writing. GitHub uses one Contents PUT for a **single** file. For a multi-file first upload, initialize GitHub separately, then review the complete batch. GitHub [does not allow creating refs in empty repositories](https://docs.github.com/en/rest/git/refs#create-a-reference). GitLab uses one [batch of create actions](https://docs.gitlab.com/api/commits/). Neither bootstrap path has a server-enforced expected-head guard. These first-write paths have mocked tests, not authenticated live verification. Use an initialized branch for the strongest available checks.
+GitHub existing branches use one GraphQL commit with `expectedHeadOid`. GitLab batches actions with `last_commit_id` for existing files (six parallel lookups); Codeberg batches operations with file SHAs. Both recheck the branch but neither provides the same server-enforced branch-wide compare-and-swap contract. A race is possible. Both mode checks both heads first, then writes GitHub before GitLab. If the second operation fails, only GitLab remains targeted. No automatic rollback or retry. Inspect remote history after a network interruption.
 
-## Development and deployment
+GitHub bootstrap uses a single Contents PUT for one file. Initialize separately before a multi-file first push. GitLab uses one create batch. Neither bootstrap is server-guarded against another first write. No force pushes. Remote blob decoding is limited to 8 MiB, text previews and editing to 1 MiB, comparison to 120 changed directory walks and 1,500 changed files. Oversized, binary, non-UTF-8 and very complex diffs require local inspection. Branch comparison uses the two tips, not a merge base. Empty directories and file modes are not modeled as staged changes. Some API listings omit mergeability; verify status on the provider.
 
-Use Node 22.12+ and npm. Run `npm ci`, `npm run dev`, `npm run typecheck`, `npm test` (Vitest), and `npm run build` (typecheck then Vite). `npm run preview` serves the built site. Deploy all of `dist/` via HTTPS on a trusted origin. Script, style, font and favicon are inlined; the web manifest and platform icons ship alongside `index.html`. No service worker.
+This source has not been compiled or run in the editing environment. The public repository tree and Codeberg's [published schema](https://codeberg.org/swagger.v1.json) were inspected. No authenticated writes, OAuth callbacks, deployment, ZIP extraction or upstream push were performed. Before release:
 
-`index.html` → `src/main.tsx` → `src/App.tsx` (error boundary and shell). `src/core/` contains file, draft and commit logic; `src/providers/` contains adapters and the only HTTP transport; `src/state/` handles drafts, in-memory accounts and actions; `src/ui/` contains the panels, dialogs and browser file helpers. Vitest is the added test dependency for safety and transport regression tests.
-
-## Verification and scope
-
-`npm test` runs local core, provider and workspace tests. Tests use simulated provider responses and never upload files. Public GitHub and GitLab directory reads were checked separately. GitHub's [GraphQL documentation](https://docs.github.com/en/graphql/reference/commits) describes appending to an existing ref with a required expected head, not creating a branch. Anonymous GraphQL access was rejected. A cross-origin preflight and an invalid-code POST to the GitHub OAuth endpoint showed no browser CORS permission; no valid-code exchange was tested. No sign-in proxy is deployed.
-
-Before relying on bootstrap in production, verify the first push using disposable, genuinely empty projects: review a single file on GitHub and a multi-file batch on GitLab, confirm once, and check each host has exactly one root commit with the intended paths. Repeat after initializing the branch between review and confirmation; the app must stop without a second commit. Do not use production repositories for these checks.
-
-**Phase 0 only.** Still pending: authenticated empty-repository tests, repository browsing, content diffs, remote delete/rename UI, branch creation, proposals, remote history, revert, editing, conflict resolution and OAuth. The commit builders support deletions, but removing a staged file never deletes a remote file.
+- Run the commands above. Verify the built CSP, workers, responsive layout, keyboard navigation, CodeMirror and original draft restore on a test origin.
+- Use disposable repositories to check GitHub single-file and GitLab multi-file first commits; initialize a branch between review and confirmation and ensure the app stops. Verify CORS and permissions for each provider, including Codeberg.
+- Check a mixed add/edit/rename/delete push with a SHA-identical file and confirm only one commit per changed destination. Move the head during review, simulate a partial mirror failure and confirm changes remain recoverable.
+- Exercise branch creation, requests, merge checks, close, paginated history, restore and revert. Test both configured OAuth flows, expiry, disconnect and tab retention. Never test these writes against production repositories.

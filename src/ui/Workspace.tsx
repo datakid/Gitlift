@@ -10,7 +10,8 @@ import {
   PanelTop,
   HardDrive,
 } from "lucide-react";
-import { ChangesPanel } from "./ChangesPanel";
+import { RepositoryBrowser } from './RepositoryBrowser';
+import './remote.css';
 import { Destination } from "./Destination";
 import type { WorkspaceState } from "../state/useWorkspace";
 export function Workspace({ state }: { state: WorkspaceState }) {
@@ -61,8 +62,9 @@ export function Workspace({ state }: { state: WorkspaceState }) {
             </div>
           </div>
         </section>
+        {state.signIn&&<p role="status">{state.signIn} <button onClick={()=>state.status('')}>Dismiss</button></p>}
         <div className="workspace">
-          <ChangesPanel state={state} />
+          <RepositoryBrowser state={state} />
           <Destination state={state} />{" "}
         </div>
         <footer>

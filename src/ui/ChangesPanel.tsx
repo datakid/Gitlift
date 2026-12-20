@@ -142,6 +142,7 @@ export function ChangesPanel({ state }: { state: WorkspaceState }) {
                 <div className="row" key={item.path}>
                   <button
                     onClick={async () => {
+                      if(item.remove) return state.notify('Remove this staged deletion with × to keep the remote file.');
                       select(item);
                       rename(item.path);
                       open("File details");
@@ -151,7 +152,7 @@ export function ChangesPanel({ state }: { state: WorkspaceState }) {
                     }}
                   >
                     <File />
-                    <span>{item.path}</span>
+                    <span>{item.remove?'Delete · ':item.from?`${item.from} → `:''}{item.path}</span>
                   </button>
                   <small>{bytes(item.file.size)}</small>
                   <button

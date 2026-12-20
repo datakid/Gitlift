@@ -39,7 +39,6 @@ export async function resolveHead(
     throw e;
   }
 }
-// Fetch only directories traversed by staged paths, once per immutable snapshot.
 export async function review(
   api: GitProvider,
   d: Draft,
@@ -47,9 +46,10 @@ export async function review(
 ) {
   const sha = await api.head(d.repo, d.branch);
   const existing = new Set<string>();
-  if (!sha) return { sha, existing };
+  const blobs = new Map<string,string>();
+  if (!sha) return { sha, existing, blobs };
   const dirs = new Map<string, Map<string, Entry>>();
-  for (const { path } of d.items) {
+  for (const path of d.items.flatMap(i => i.from ? [i.from,i.path] : [i.path])) {
     let dir = "",
       ref = sha;
     const names = path.split("/");
@@ -75,10 +75,10 @@ export async function review(
         throw Error(
           `Unsafe file or folder conflict at ${path}. Choose a different path.`,
         );
-      if (leaf) existing.add(path);
+      if (leaf) { existing.add(path); blobs.set(path,entry.sha); }
       dir = full;
       ref = childRef(entry, sha);
     }
   }
-  return { sha, existing };
+  return { sha, existing, blobs };
 }

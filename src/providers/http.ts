@@ -1,4 +1,11 @@
 import { payload } from "../core/encode";
+export async function exchange(lab:boolean,body:URLSearchParams){
+  const response=await fetch(lab?'https://gitlab.com/oauth/token':'/oauth/github',{method:'POST',body,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(30000)});
+  if(!response.ok) throw Error('Sign-in rejected. Check the app registration and retry.');
+  const data:unknown=await response.json();
+  if(!data||typeof data!=='object'||!('access_token' in data)||typeof data.access_token!=='string'||!data.access_token)throw Error('No token received. Reconnect.');
+  return data.access_token;
+}
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export class ProviderError extends Error {
   constructor(
@@ -50,11 +57,11 @@ function reason({ status, headers }: Response, detail: string) {
     return "Branch changed. Review your changes again.";
   return "Provider could not complete the request. Check permissions, branch rules and request size, then retry.";
 }
-export function http(provider: "GitHub" | "GitLab", token: string) {
+export function http(provider: "GitHub" | "GitLab" | "Codeberg", token: string) {
   const root =
     provider === "GitHub"
       ? "https://api.github.com"
-      : "https://gitlab.com/api/v4";
+      : provider==='Codeberg'?'https://codeberg.org/api/v1':'https://gitlab.com/api/v4';
   async function request<T>(
     method: Method,
     path: string,
@@ -64,7 +71,7 @@ export function http(provider: "GitHub" | "GitLab", token: string) {
     const response = await fetch(root + path, {
       method,
       headers: {
-        Authorization: `Bearer ${token}`,
+        Authorization: `${provider==='Codeberg'?'token':'Bearer'} ${token}`,
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       },
       body: body === undefined ? undefined : payload(body),
@@ -100,12 +107,12 @@ export function http(provider: "GitHub" | "GitLab", token: string) {
     for (let page = 1; ; page++) {
       const rows = await request<T[]>(
         "GET",
-        `${url}${url.includes("?") ? "&" : "?"}per_page=100&page=${page}`,
+        `${url}${url.includes("?") ? "&" : "?"}${provider==='Codeberg'?'limit=30':'per_page=100'}&page=${page}`,
       );
       if (!Array.isArray(rows))
         throw Error("Could not load the list. Try again.");
       all.push(...rows);
-      if (rows.length < 100) return all;
+      if (rows.length < (provider==='Codeberg'?30:100)) return all;
     }
   }
   return { request, list };

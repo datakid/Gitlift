@@ -4,13 +4,13 @@ import type { WorkspaceState } from "../state/useWorkspace";
 export function HistoryDialog({ state }: { state: WorkspaceState }) {
   const { modal, logs, destinations, log, confirmAction } = state;
   const history = (
-    modal === "Push successful" ? logs.slice(0, destinations.length) : logs
+    modal === "Push successful" ? logs.slice(0, state.review?.filter(r=>r.changes.length).length||destinations.length) : logs
   ).map((l) => (
     <a
       className="history"
       key={l.url}
       href={
-        /^https:\/\/(github\.com|gitlab\.com)\//.test(l.url) ? l.url : undefined
+        /^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\//.test(l.url) ? l.url : undefined
       }
       target="_blank"
       rel="noreferrer"
@@ -29,6 +29,7 @@ export function HistoryDialog({ state }: { state: WorkspaceState }) {
     <>
       {["Push successful", "Push history"].includes(modal) && (
         <>
+          {modal==='Push successful'&&/^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\//.test(state.proposalUrl)&&<a href={state.proposalUrl} target="_blank" rel="noreferrer">View proposal ↗</a>}
           {history.length ? (
             history
           ) : (

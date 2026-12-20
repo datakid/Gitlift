@@ -1,3 +1,6 @@
+import {history} from './history';
+import {proposals} from './proposals';
+import {read} from './blob';
 import { gitlabPayload } from "../core/commit";
 import { http } from "./http";
 import { checkChanges, parts, enc, moved, resolveHead, review } from "./shared";
@@ -21,6 +24,10 @@ export function gitlab(token: string): GitProvider {
       () => branches(repo),
     );
   const api: GitProvider = {
+    ...history('GitLab',token,base,()=>api),
+    ...proposals('GitLab',token,base),
+    child:(_,root)=>root,
+    readBlob:(repo,sha)=>read('GitLab',repo,sha,()=>request('GET',base(repo)+'/blobs/'+enc(sha))),
     branches,
     head,
     async login() {
@@ -43,8 +50,17 @@ export function gitlab(token: string): GitProvider {
       return rows.map((e) => ({ path: e.path, mode: e.mode, sha: e.id }));
     },
     review(d) {
-      // GitLab walks by path at the commit, not by child tree id.
+
       return review(api, d, (_, commit) => commit);
+    },
+    async revertCommit(repo,branch,sha,expected){
+      const path=base(repo)+'/commits/'+enc(sha)+'/revert';
+      const dry=await request<{dry_run:string}>('POST',path,{branch,dry_run:true});
+      if(dry.dry_run!=='success')throw Error('Cannot safely undo this commit. Check for conflicts.');
+      if(await head(repo,branch)!==expected)throw Error(moved);
+      const result=await request<{web_url:string}>('POST',path,{branch});
+      if(!result.web_url)throw Error('Undo not confirmed. Check history before retrying.');
+      return result.web_url;
     },
     async commit(repo, branch, c, existing) {
       checkChanges(c, existing);

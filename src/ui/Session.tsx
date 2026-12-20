@@ -55,7 +55,7 @@ export function Session({ state }: { state: WorkspaceState }) {
       {modal === "Local storage" && (
         <>
           <p>
-            Drafts and push history are saved in this browser using IndexedDB.
+            Drafts, local push history and up to 32 small remote text files are saved in this browser using IndexedDB. Reset clears the local cache too.
             Storage can be cleared or evicted. Use Session → Export JSON for an
             unencrypted backup of your files and settings, never your token.
           </p>
@@ -71,6 +71,7 @@ export function Session({ state }: { state: WorkspaceState }) {
                 () => {
                   setRepos([]);
                   setBranches([]);
+                  void import('../providers/blob').then(m=>m.resetCache()).catch(()=>notify('Cache could not be cleared. Check browser storage.'));
                   update(empty);
                   log([]);
                   login({});
