@@ -174,6 +174,3 @@ Phase 4 - Editor, conflicts, more hosts:
 - Keep README current at the end of each phase: features, entry paths, where data lives (`gitlift-v1`, `lift-theme`), the privacy statement, the sign-in options, and what remains.
 - Do not remove or weaken existing protections (path filters, secret scan, memory-only tokens, backup warnings) to make a feature easier.
 - If an API behaviour is uncertain, test it with a real request and report the result rather than guessing.
-
-## 11. Start now
-Do Phase 0 completely. Then stop and report: files created/moved/deleted, test results, typecheck and build results, anything you had to verify against the real GitHub/GitLab APIs and what you found, and any decision you made differently from this brief with the reason. keep the phases that is done and don't stop until it's fully done.
