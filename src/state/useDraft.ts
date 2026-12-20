@@ -1,0 +1,66 @@
+import { useState, useEffect, useReducer } from "react";
+import { get, set } from "idb-keyval";
+import { validateDraft, empty, type Draft } from "../core/draft";
+export type Log = { url: string; title: string; target: string; date: string };
+const key = "gitlift-v1";
+type Edit = Draft | ((old: Draft) => Draft);
+export function useDraft(choose: (p: string) => void) {
+  const [d, update] = useReducer(
+    (draft: Draft, edit: Edit) =>
+      typeof edit === "function" ? edit(draft) : edit,
+    empty,
+  );
+  const [ready, init] = useState(false),
+    [saved, save] = useState("Loading"),
+    [logs, log] = useState<Log[]>([]),
+    [writable, enable] = useState(false);
+  useEffect(() => {
+    let active = true;
+    get<{ d: unknown; logs: Log[] }>(key)
+      .then((data) => {
+        if (!active) return;
+        if (data !== undefined) {
+          const draft = validateDraft(data.d);
+          const history = data.logs ?? [];
+          if (
+            !Array.isArray(history) ||
+            !history.every(
+              (l) =>
+                l &&
+                [l.url, l.title, l.target, l.date].every(
+                  (s) => typeof s === "string",
+                ),
+            )
+          )
+            throw Error("Invalid history");
+          update(draft);
+          choose(draft.provider);
+          log(history);
+        }
+        enable(true);
+      })
+      .catch(() => active && save("Storage unavailable"))
+      .finally(() => active && init(true));
+    return () => {
+      active = false;
+    };
+  }, [choose]);
+  useEffect(() => {
+    if (!ready || !writable) return;
+    let active = true;
+    save("Saving…");
+    const timer = setTimeout(
+      () =>
+        set(key, { d, logs })
+          .then(() => active && save("Saved locally"))
+          .catch(() => active && save("Not saved")),
+      180,
+    );
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [ready, writable, d, logs]);
+  const patch = (p: Partial<Draft>) => update((old) => ({ ...old, ...p }));
+  return { d, update, patch, logs, log, saved, ready };
+}

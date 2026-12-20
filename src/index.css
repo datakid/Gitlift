@@ -9,48 +9,48 @@
 }
 :root {
   font-family: "Inter Variable", sans-serif;
-  --bg: #f8f8f6;
+  --bg: #f6f8fb;
   --card: #fff;
-  --ink: #20201f;
-  --text: #494944;
-  --soft: #6e6e69;
-  --line: #e4e4df;
-  --edge: #dadad6;
-  --hover: #f4f4f1;
-  --drop: #fcfcfa;
-  --dash: #d8d8d1;
-  --accent: #fa5320;
-  --link: #df4616;
+  --ink: #101a30;
+  --text: #344257;
+  --soft: #647389;
+  --line: #dfe5ed;
+  --edge: #d4dce6;
+  --hover: #f1f4f8;
+  --drop: #f9fcfd;
+  --dash: #c4cedd;
+  --accent: #008468;
+  --link: #00775c;
   --shadow: 0 2px 4px #24210f05, 0 1px 2px #24210f04;
   color-scheme: light;
 }
 :root[data-theme="Dark"] {
-  --bg: #171716;
-  --card: #212120;
-  --ink: #faf9f7;
-  --text: #d3d2ce;
-  --soft: #aaa9a6;
-  --line: #363633;
-  --edge: #464641;
-  --hover: #323230;
-  --drop: #252524;
-  --dash: #52524c;
-  --link: #ff8056;
+  --bg: #0c1320;
+  --card: #141f31;
+  --ink: #f5f8ff;
+  --text: #d8e2f1;
+  --soft: #a2b2ca;
+  --line: #28364b;
+  --edge: #364965;
+  --hover: #1d2c41;
+  --drop: #101b2d;
+  --dash: #465e78;
+  --link: #5ee7be;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="Light"]) {
-    --bg: #171716;
-    --card: #212120;
-    --ink: #faf9f7;
-    --text: #d3d2ce;
-    --soft: #aaa9a6;
-    --line: #363633;
-    --edge: #464641;
-    --hover: #323230;
-    --drop: #252524;
-    --dash: #52524c;
-    --link: #ff8056;
+    --bg: #0c1320;
+    --card: #141f31;
+    --ink: #f5f8ff;
+    --text: #d8e2f1;
+    --soft: #a2b2ca;
+    --line: #28364b;
+    --edge: #364965;
+    --hover: #1d2c41;
+    --drop: #101b2d;
+    --dash: #465e78;
+    --link: #5ee7be;
     color-scheme: dark;
   }
 }
@@ -131,7 +131,7 @@ nav {
   letter-spacing: -1.2px;
 }
 .brand img {
-  width: 37px;
+  width: 35px;
 }
 .commands {
   color: var(--text);
@@ -209,7 +209,7 @@ h1 {
   border-radius: 50%;
 }
 .status .ok {
-  background: #36ab72;
+  background: #12b981;
   box-shadow: 0 0 0 3px #36ab7214;
 }
 .outlineBtn {
@@ -273,7 +273,7 @@ h2 svg {
   position: relative;
   margin: 22px;
   flex: 1;
-  border: 1.5px dashed #f4ab80;
+  border: 1.5px dashed color-mix(in srgb, var(--dash), var(--accent) 32%);
   border-radius: 12px;
   overflow: hidden;
   isolation: isolate;
@@ -286,40 +286,68 @@ h2 svg {
 }
 .drop.drag {
   border-color: var(--accent);
-  box-shadow: 0 0 0 4px #ff532019;
+  box-shadow: 0 0 0 4px #10b98119;
 }
-.drop img {
+
+.drop::before {
+  content: "";
   position: absolute;
   inset: 0;
-  width: 100%;
-  top: -8%;
-  height: 108%;
-  pointer-events: none;
   z-index: -1;
+  background: radial-gradient(
+      circle,
+      color-mix(in srgb, var(--soft) 19%, transparent) 0.85px,
+      transparent 1px
+    )
+    center/17px 17px;
+  mask-image: linear-gradient(black 20%, transparent 73%);
 }
-html[data-theme="Dark"] .drop img {
-  filter: invert(1) hue-rotate(180deg);
-  mix-blend-mode: screen;
+.signal {
+  --track: #38bb99;
+  width: min(100%, 440px);
+  height: 120px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  margin-top: -18px;
+  margin-bottom: 10px;
+  pointer-events: none;
 }
-@media (prefers-color-scheme: dark) {
-  html:not([data-theme="Light"]) .drop img {
-    filter: invert(1) hue-rotate(180deg);
-    mix-blend-mode: screen;
-  }
+.signal svg {
+  position: absolute;
+  width: 100%;
+  height: auto;
+  color: color-mix(in srgb, var(--soft) 29%, transparent);
+  mask-image: linear-gradient(90deg, transparent, black 24% 76%, transparent);
+}
+.signal img {
+  width: clamp(56px, 6vw, 72px);
+  position: relative;
+  border-radius: 25%;
+  box-shadow:
+    0 0 0 6px var(--card),
+    0 0 0 7px var(--line),
+    0 10px 22px #0f172a24;
+}
+.drop.drag {
+  background: color-mix(in srgb, var(--drop), var(--accent) 9%);
 }
 h3 {
   font-size: 22px;
   font-weight: 660;
   letter-spacing: -0.85px;
   line-height: 1.3;
-  position: absolute;
-  top: 51%;
 }
 .browse {
   display: flex;
   gap: 12px;
-  position: absolute;
-  top: calc(51% + 49px);
+  margin-top: 24px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.browse button:first-child {
+  color: var(--link);
+  border-color: color-mix(in srgb, var(--edge), var(--link) 30%);
 }
 .browse button {
   padding: 10px 16px;
@@ -419,7 +447,7 @@ input::placeholder {
 textarea:focus,
 input:not([hidden]):focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px #fa532014;
+  box-shadow: 0 0 0 3px #00846814;
 }
 .primary {
   background: var(--accent);
@@ -428,12 +456,12 @@ input:not([hidden]):focus {
   min-height: 46px;
   font-weight: 600;
   box-shadow:
-    inset 0 0 0 1px #a5370b20,
-    0 2px 3px #cb470d14;
+    inset 0 0 0 1px #003f3020,
+    0 2px 3px #00664814;
   border-radius: 9px;
 }
 .primary:hover {
-  background: #e94715;
+  background: #006d58;
 }
 .push {
   position: relative;
@@ -576,7 +604,7 @@ pre {
   display: block;
 }
 .error {
-  color: var(--link) !important;
+  color: #dc4b52 !important;
 }
 .search {
   position: relative;
@@ -713,9 +741,6 @@ pre {
   .drop {
     min-height: clamp(300px, 60vw, 380px);
   }
-  .drop img {
-    width: 100%;
-  }
   h3 {
     font-size: 18px;
   }
@@ -735,7 +760,7 @@ pre {
   }
   .browse {
     gap: 7px;
-    top: calc(51% + 40px);
+    margin-top: 20px;
   }
   .browse button {
     padding: 8px 10px;
@@ -770,10 +795,6 @@ pre {
   .browse button {
     padding: 9px 10px;
   }
-  .drop img {
-    object-fit: cover;
-    object-position: 53% center;
-  }
   .drop {
     margin: 15px;
   }
@@ -782,10 +803,6 @@ pre {
   }
 }
 @media (max-width: 470px) {
-  .drop img {
-    object-fit: cover;
-    object-position: 55% center;
-  }
   .providers button {
     gap: 5px;
     font-size: 12px;
@@ -834,5 +851,42 @@ pre {
   }
   footer {
     margin-top: 12px;
+  }
+}
+
+.count {
+  color: var(--link);
+  background: color-mix(in srgb, var(--card) 89%, #34d399);
+  border-radius: 20px;
+  min-width: 23px;
+  text-align: center;
+}
+.bar h2 svg {
+  color: var(--text);
+}
+footer svg:first-child {
+  color: inherit;
+}
+footer > button svg {
+  color: var(--link);
+}
+.card {
+  box-shadow:
+    0 3px 9px #192d4904,
+    0 1px 3px #192d4909;
+}
+@media (max-width: 480px) {
+  .drop {
+    margin: 12px;
+  }
+  .signal {
+    height: 100px;
+    margin-top: -10px;
+  }
+  .browse button {
+    padding: 8px;
+  }
+  .heading > div {
+    gap: 2px;
   }
 }

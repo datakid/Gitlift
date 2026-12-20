@@ -1,1 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><defs><linearGradient id="a" x2=".65" y2="1"><stop stop-color="#ff9234"/><stop offset="1" stop-color="#ff4611"/></linearGradient></defs><path fill="#d63408" d="m14 25 3 18 11-10L46 4Z"/><path fill="url(#a)" d="M2 18 45 3q3-1 1 2L31 43q-.6 1.6-2 .4L18 32 43 6 14 26 2 20q-2-1 0-2"/><path fill="#ffb373" d="M14 26 43 6 18 32l-1 11z"/><path fill="#ff5a16" d="m18 32 25-26-14 37z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>@media (prefers-color-scheme:dark){.bg{fill:#e2e8f0}.fg{stroke:#0f172a}.root{fill:#0f172a}.node{fill:#059669}}</style>
+  <rect class="bg" width="32" height="32" rx="8" fill="#0f172a"/>
+  <g class="fg" fill="none" stroke="#f8fafc" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 24V9M7.5 13.5 12 9l4.5 4.5M12 20c0-4.5 8.5-3 8.5-8.5"/>
+  </g>
+  <circle class="root" cx="12" cy="24" r="2.6" fill="#f8fafc"/>
+  <circle class="node" cx="20.5" cy="11" r="2.6" fill="#34d399"/>
+</svg>

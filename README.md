@@ -1,29 +1,35 @@
-# <img src="public/lift.svg" width="36" alt=""> GitLift
+# GitLift
 
-Push files and folders to **GitHub**, **GitLab**, or **both** from your browser. No terminal or GitLift server required.
-
-![GitLift workspace with file staging, destination selection and commit review](screenshot.png)
+Push files and folders to GitHub, GitLab.com, or both from a static browser app. No terminal, local Git checkout, GitLift server, analytics, telemetry, third-party scripts, hosted fonts, or CDN required.
 
 ## Push a change
 
-1. Drop files or a folder. Click a staged file to preview it or edit its destination. Choose **Use folder contents only** to remove the outer directory.
-2. Select a provider and an initialized repository. Connect with a short-lived token and check the branch.
-3. Write a commit message. Choose **Review & push**, check every replacement, then **Confirm push**.
+1. Drop files or folders into **Staged files**, or use **Browse files** / **Add folder**. Click a file for a text-only preview and path editing. Matching staged paths replace earlier entries. **Use folder contents only** removes the outer directory.
+2. Pick a provider, repository and branch. **Connect account** or the repository picker prompts for a personal access token.
+3. Write a commit message. Click **Review & push**, check the destinations and every addition and replacement, then **Confirm push**.
 
-**Both** creates two independent commits, GitHub first. If GitHub succeeds and GitLab fails, only GitLab stays staged. After a network error, check the remote history before retrying.
+**Both** writes two independent commits, GitHub first. If GitHub succeeds and GitLab fails, only GitLab stays staged. There is no automatic rollback. Check remote history after a network interruption before retrying.
 
-**Ctrl/⌘ K** opens commands. **Session** exports, restores or clears a draft. **History** links to recent commits.
+**Ctrl/⌘ K** opens commands; **Ctrl/⌘ O** adds files, **Ctrl/⌘ Shift O** adds a folder, **Ctrl/⌘ M** focuses the message, **Ctrl/⌘ Enter** starts review and **Ctrl/⌘ S** exports a backup. **?** opens help. **Session** manages local drafts and **History** links to successful pushes from this browser, not the full remote history.
 
-## Access and limits
+## Access and privacy
 
-- **GitHub:** [fine-grained token](https://github.com/settings/personal-access-tokens/new) for selected repositories with **Contents: Read and write**. Workflow changes may require additional permissions.
-- **GitLab.com:** [personal access token](https://gitlab.com/-/user_settings/personal_access_tokens) with `api` scope. This grants broad access; use a short expiry.
-- Connection tokens stay in memory until disconnect or reload. Drafts and history persist in this browser. JSON backups include file contents and are **not encrypted**. Use **Session → Local storage → Reset workspace** on shared devices.
-- GitLift skips common private paths and applies included `.gitignore` rules. It checks for common credential patterns before upload, not every possible secret. Inspect files yourself, especially archives.
-- No GitLift file-count or byte cap. Browser memory, local storage, network timeouts, provider request limits and branch rules still apply. Encoding in chunks does not split a commit. Use Git LFS for oversized assets.
+- **GitHub:** [fine-grained token](https://github.com/settings/personal-access-tokens/new), selected repositories, **Contents: Read and write**. Workflow changes may require additional permissions. Authorize organization SSO if required.
+- **GitLab.com:** [personal access token](https://gitlab.com/-/user_settings/personal_access_tokens) with `api` scope. This grants broad access; use a short expiry. OAuth is not part of this release.
+- Connection tokens live in memory only until disconnect or reload. Only the chosen providers receive API requests, directly from the browser. Review reads remote metadata. File contents are uploaded only after confirmation.
+- Draft files, paths, message, destinations and local push history are stored in this origin’s IndexedDB under `gitlift-v1` using the original `{d, logs}` structure. `lift-theme` in localStorage holds the theme. Keep the same origin to access existing drafts. Browser storage can be evicted. **Session → Export JSON** contains file contents and settings, **unencrypted**, not your connection tokens or history. Protect backups. On shared devices, use **Session → Local storage → Reset workspace** before leaving.
+- GitLift filters unsafe paths, common private files and nested `.gitignore` rules supplied with the drop. It checks for path conflicts and common credential patterns before upload. Check for other secrets yourself, especially in archives. Browser memory, storage, timeouts, provider size limits and branch rules apply. Use Git LFS for oversized files.
 
-## Run or deploy
+## Provider safeguards and limits
 
-Use Node.js 22.12+ and npm. Run `npm ci`, then `npm run dev`. Run `npm run build` and serve `dist/` over HTTPS on a trusted origin.
+- Review walks only directories needed for staged paths at the reviewed commit. Symlinks, submodules and file/folder conflicts block unsafe replacements. An incomplete single-directory listing fails closed.
+- Existing GitHub branches use one GraphQL commit with `expectedHeadOid`. GitLab batches actions into one commits request, verifies the branch immediately before writing and supplies `last_commit_id` for existing files (six lookups at a time). GitLab's REST endpoint does not provide an equivalent atomic branch-wide expected-head condition; an unrelated change can race the final check. No force pushes or history rewriting.
+- Empty repositories: the app checks that no branches exist, previews a first commit and checks again before writing. GitHub uses one Contents PUT for a **single** file. For a multi-file first upload, initialize GitHub separately, then review the complete batch. GitHub [does not allow creating refs in empty repositories](https://docs.github.com/en/rest/git/refs#create-a-reference). GitLab uses one [batch of create actions](https://docs.gitlab.com/api/commits/). Neither bootstrap path has a server-enforced expected-head guard. These first-write paths have mocked tests, not authenticated live verification. Use an initialized branch for the strongest available checks.
 
-To update the existing GitLift repository via GitHub’s web uploader, drag `src/`, `public/`, `index.html`, `README.md` and `screenshot.png` into the repository root. Keep the existing package and configuration files. Do not upload `node_modules/` or `dist/` as source.
+## Development and deployment
+
+Use Node 22.12+ and npm. Run `npm ci`, `npm run dev`, `npm run typecheck`, `npm test` (Vitest), and `npm run build` (typecheck then Vite). `npm run preview` serves the built site. Deploy all of `dist/` via HTTPS on a trusted origin. Script, style, font and favicon are inlined; the web manifest and platform icons ship alongside `index.html`. No service worker.
+
+`index.html` → `src/main.tsx` → `src/App.tsx` (error boundary and shell). `src/core/` contains file, draft and commit logic; `src/providers/` contains adapters and the only HTTP transport; `src/state/` handles drafts, in-memory accounts and actions; `src/ui/` contains the panels, dialogs and browser file helpers. Vitest is the added test dependency for safety and transport regression tests.
+
+**Phase 0 only.** Still pending: authenticated empty-repository tests, repository browsing, content diffs, remote delete/rename UI, branch creation, proposals, remote history, revert, editing, conflict resolution and OAuth. The commit builders support deletions, but removing a staged file never deletes a remote file.
