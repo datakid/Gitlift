@@ -81,12 +81,15 @@ export function useWorkspace() {
     dialog = useRef<HTMLDialogElement>(null);
   const timer = useRef(0);
   const destinations: Draft[] = d.mirror
-    ? [d, { ...d, ...d.mirror, provider: "GitLab", mirror: undefined }]
+    ? [d, { ...d, repo: d.mirror.repo, branch: d.mirror.branch, provider: d.provider === 'GitHub' ? 'GitLab' : 'Codeberg', mirror: undefined },
+       ...(d.mirror.codeberg ? [{ ...d, ...d.mirror.codeberg, provider: 'Codeberg', mirror: undefined }] : [])]
     : [d];
   const current = destinations.find((t) => t.provider === provider) || d;
   const account = accounts[d.provider];
   const changeTarget = (p: string, repo: string, branch: string) =>
-    patch(p === d.provider ? { repo, branch } : { mirror: { repo, branch } });
+    patch(p === d.provider ? { repo, branch } : p === 'Codeberg' && d.mirror?.codeberg
+      ? { mirror: { ...d.mirror, codeberg: { repo, branch } } }
+      : { mirror: { ...d.mirror, repo, branch } });
   const [filter, setFilter] = useState("");
   const visible = d.items.filter((item) =>
     item.path.toLowerCase().includes(filter.toLowerCase()),
@@ -287,20 +290,21 @@ export function useWorkspace() {
           );
         } catch (e) {
           compare(undefined);
-          if (i) update(t);
+          const pending = i ? `Still staged: ${destinations.slice(i).map(target => target.provider).join(', ')}. Earlier destinations completed. ` : '';
+          if (i) update({ ...t, mirror: destinations[i+1] ? { provider: "Codeberg", repo: destinations[i+1].repo, branch: destinations[i+1].branch } : undefined });
           expire(e);
           if(!pitch&&e instanceof Error&&e.message.includes('Branch changed')){
             try {
               const next=await movedReview(t,review[i]);
-              compare(i?[next]:[next,...review.slice(1)]);
+              compare([next,...review.slice(i+1)]);
             } catch(refreshError) {
               expire(refreshError);
-              throw Error((i?`GitHub ${review[0].changes.length?'succeeded':'needed no changes'}. Only GitLab remains staged. `:'')+'Branch changed. Draft kept. '+(refreshError instanceof Error?refreshError.message:'Refresh the repository and review again.'));
+              throw Error(pending+'Branch changed. Draft kept. '+(refreshError instanceof Error?refreshError.message:'Refresh the repository and review again.'));
             }
           }
           throw Error(
             (pitch?`Created ${pitch.source}. Check its history before retrying. `:'')+
-            (i ? `GitHub ${review[0].changes.length?'succeeded':'needed no changes'}. Only GitLab remains staged. ` : "") +
+            pending +
               t.provider +
               ": " +
               (e instanceof Error ? e.message : "Push failed") +

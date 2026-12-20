@@ -1,14 +1,19 @@
-import tailwindcss from '@tailwindcss/vite';
-import react from '@vitejs/plugin-react';
-import {defineConfig} from 'vite';
+import path from "path";
+import { fileURLToPath } from "url";
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+import { viteSingleFile } from "vite-plugin-singlefile";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// https://vite.dev/config/
 export default defineConfig({
-  base:'./',
-  plugins:[react(),tailwindcss(),{
-    name:'application-entry',
-    transformIndexHtml:{order:'pre',handler(html){return html.replace('./source.js','/src/main.tsx');}}
-  },{
-    name:'dev-csp',
-    apply:'serve',
-    transformIndexHtml(html){return html.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'");}
-  }]
+  plugins: [react(), tailwindcss(), viteSingleFile()],
+  resolve: {
+    alias: {
+      "@": path.resolve(__dirname, "src"),
+    },
+  },
 });

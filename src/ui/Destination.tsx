@@ -21,6 +21,11 @@ export function Destination({ state }: { state: WorkspaceState }) {
     mod,
   } = state;
 
+  const mode = !d.mirror ? d.provider : d.mirror.codeberg ? 'All 3' : d.provider === 'GitLab' ? 'GitLab + Codeberg' : 'Both';
+  const target = (provider: string) => {
+    const found = destinations.find(t => t.provider === provider);
+    return {repo: found?.repo || '', branch: found?.branch || ''};
+  };
   return (
     <>
       <section className="card right">
@@ -36,30 +41,18 @@ export function Destination({ state }: { state: WorkspaceState }) {
             role="group"
             aria-label="Push destination"
           >
-            {[...hosts, "Both"].map((p) => (
+            {[...hosts, "Both", "All 3"].map((p) => (
               <button
                 key={p}
-                aria-pressed={(d.mirror ? "Both" : d.provider) === p}
-                className={
-                  (d.mirror ? "Both" : d.provider) === p ? "active" : ""
-                }
+                title={p === 'Both' ? 'GitHub + GitLab' : p === 'All 3' ? hosts.join(' + ') : p}
+                aria-pressed={mode === p}
+                className={mode === p ? "active" : ""}
                 onClick={() => {
-                  const primary = p === "Both" ? "GitHub" : p;
-                  const target = destinations.find(
-                    (t) => t.provider === primary,
-                  );
-                  patch({
-                    provider: primary,
-                    repo: target?.repo || "",
-                    branch: target?.branch || "",
-                    mirror:
-                      p === "Both"
-                        ? d.mirror ||
-                          (d.provider === "GitLab"
-                            ? { repo: d.repo, branch: d.branch }
-                            : { repo: "", branch: "" })
-                        : undefined,
-                  });
+                  const multi = p === 'Both' || p === 'All 3';
+                  const provider = multi ? 'GitHub' : p;
+                  patch({provider, ...target(provider), mirror: multi ? {
+                    ...target('GitLab'), codeberg: p === 'All 3' ? target('Codeberg') : undefined
+                  } : undefined});
                 }}
               >
                 <Mark name={p} />
@@ -67,6 +60,7 @@ export function Destination({ state }: { state: WorkspaceState }) {
               </button>
             ))}
           </div>
+          {mode === 'GitLab + Codeberg' && <strong>Remaining: {mode}</strong>}
           {destinations.map((t) => (
             <div key={t.provider} className="destination">
               <label>

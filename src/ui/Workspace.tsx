@@ -68,6 +68,7 @@ export function Workspace({ state }: { state: WorkspaceState }) {
           <Destination state={state} />{" "}
         </div>
         <footer>
+          <a href="./GitLift.zip" download="GitLift.zip" className="inline-flex items-center gap-1.5 font-semibold text-[var(--link)] hover:underline" title="Download 72 source files"><Download size={16}/>Download ZIP</a>
           <button onClick={() => open("Help & privacy")}>
             <ShieldCheck />
             Private by design

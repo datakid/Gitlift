@@ -6,7 +6,7 @@ export type Draft = {
   repo: string;
   branch: string;
   provider: string;
-  mirror?: { repo: string; branch: string };
+  mirror?: { provider?: "Codeberg"; repo: string; branch: string; codeberg?: { repo: string; branch: string } };
 };
 export const empty: Draft = {
   items: [],
@@ -25,10 +25,13 @@ export function validateDraft(value: unknown, backup = false): Draft {
     ![message, repo, branch].every((s) => typeof s === "string") ||
     !["GitHub", "GitLab", "Codeberg"].includes(provider) ||
     (mirror !== undefined &&
-      (provider !== "GitHub" ||
-        !mirror ||
+      (!mirror ||
+        (provider === "GitHub" ? mirror.provider !== undefined :
+          provider !== "GitLab" || mirror.provider !== "Codeberg" || mirror.codeberg !== undefined) ||
         typeof mirror.repo !== "string" ||
-        typeof mirror.branch !== "string")) ||
+        typeof mirror.branch !== "string" ||
+        (mirror.codeberg !== undefined && (!mirror.codeberg ||
+          typeof mirror.codeberg.repo !== "string" || typeof mirror.codeberg.branch !== "string")))) ||
     !Array.isArray(items)
   )
     throw Error("Invalid backup");
@@ -37,7 +40,7 @@ export function validateDraft(value: unknown, backup = false): Draft {
     repo,
     branch,
     provider,
-    mirror: mirror ? { repo: mirror.repo, branch: mirror.branch } : undefined,
+    mirror: mirror ? { ...(mirror.provider && { provider: mirror.provider }), repo: mirror.repo, branch: mirror.branch, ...(mirror.codeberg && { codeberg: { repo: mirror.codeberg.repo, branch: mirror.codeberg.branch } }) } : undefined,
     items: items.map((item) => {
       if (!item || !allowed(item.path)) throw Error("Invalid file");
       const { path, file } = item;

@@ -95,7 +95,7 @@ export function Session({ state }: { state: WorkspaceState }) {
           <p>
             Connect with a token and select a repository and branch. Write a
             short summary, then choose Review &amp; push to review before
-            sending. Select Both to send the same changes to two destinations.
+            sending. Select Both for GitHub and GitLab, or All 3 to include Codeberg.
           </p>
           <strong>3. Check before pushing</strong>
           <p>
