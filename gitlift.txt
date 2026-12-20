@@ -1,0 +1,179 @@
+https://github.com/datakid/Gitlift
+Here is the single self-contained prompt. Paste everything inside the fence into Astra 6.3.
+You are the lead engineer on GitLift (github.com/datakid/Gitlift). You have full access to the repo. Read the existing code before changing anything. This document is the complete brief: context, decisions already made, known issues, target architecture and the order of work. Follow it in order, one phase at a time.
+
+## 1. What GitLift is
+A static, privacy-respecting web app that pushes files and folders to GitHub, GitLab, or both from the browser. No install, no GitLift server, no analytics. Tokens live in memory only. Anyone can drop files, pick a repo and branch, review the replacements and confirm a single commit.
+
+The goal is to go well beyond "push". It should be the easiest way for ultra-casual users to do the everyday GitHub/GitLab desktop actions in a browser: see the repo, change files, diff, branch, propose a pull/merge request, review history, undo a commit, without terminal or desktop client. Plain language first, git term small beside it. Privacy-respecting throughout.
+
+## 2. Decisions already made - do not relitigate
+- Vite + React + TypeScript + Tailwind is the right stack. Keep it. Output stays static.
+- Keep `vite-plugin-singlefile` only until the editor phase. It costs code splitting and forces `'unsafe-inline'` in the CSP. When you add CodeMirror (Phase 4) drop singlefile, emit normal assets, and tighten CSP `script-src` back to `'self'`.
+- Stay API-based. Do not add isomorphic-git or any clone-in-browser approach; it needs a CORS proxy that would see all traffic and break the privacy promise.
+- Commits must be one atomic commit per provider, with a compare-and-swap guard on the branch head. Never one commit per file.
+- Never force-push, never rewrite history. Undo means revert (a new commit).
+- No analytics, no telemetry, no third-party scripts, fonts or CDNs. Everything self-hosted or bundled.
+- No backend, with one optional exception: a tiny stateless token-exchange function for GitHub sign-in (see 6).
+- File previews render as text only, never as HTML. Untrusted content must never be injected into the DOM.
+- Preserve existing user data: IndexedDB key `gitlift-v1` and localStorage key `lift-theme` must keep working. Any storage change is additive with a migration, never a rename or wipe.
+- Keep the existing safety filters in `files.ts` (`allowed`, `filterItems`, `inspect`). Do not loosen them.
+
+## 3. Current state (verified by reading the code)
+Stack: React 19.2, Vite 7.3, TypeScript 5.9, Tailwind 4.1, lucide-react, idb-keyval, `ignore`, @fontsource-variable/inter. Scripts: `dev`, `build`, `preview` only. No typecheck, lint or tests. `package.json` name is still `react-vite-tailwind`.
+Files: `src/App.tsx` (~1,270 lines, one component, ~25 pieces of state, one `<dialog>` driven by a `modal` string, command palette with shortcuts), `src/api.ts` (~183 lines), `src/files.ts` (~262 lines), `src/index.css`, `index.html` (strict CSP), `public/lift.svg`, `src/plane.webp` (80 KB, decorative, inlined).
+
+What is genuinely good and must be kept:
+- `files.ts`: `allowed()` blocks dangerous paths, `.git`, `node_modules`, `.env*`, keys, traversal, control chars. `filterItems()` applies nested `.gitignore` files present in the drop. `contents()` base64-encodes in 3 MB chunks (a multiple of 3, so chunks concatenate correctly) inside a blob-URL Worker. `payload()` serialises Blobs inline into a JSON Blob, avoiding giant strings. `inspect()` scans for credential patterns in 1 MB chunks with overlap, detects duplicate/case-conflicting paths and file-vs-folder conflicts.
+- `api.ts`: GitHub uses GraphQL `createCommitOnBranch` with `expectedHeadOid` - already atomic and CAS-guarded. GitLab uses `POST /repository/commits` with `actions[]` and `last_commit_id` per existing file. Both verify the branch head before writing. GitHub throws on a truncated recursive tree instead of silently continuing. Token errors 401/413/429 are mapped to human messages.
+- `App.tsx`: memory-only tokens, debounced IndexedDB persistence, `inert` while busy, keyboard handling, "Both" mirror mode with a sensible partial-failure rule (if GitHub succeeds and GitLab fails, only GitLab stays staged).
+
+## 4. Known issues - fix these, in this order
+1. No real diff. The Review modal only lists "Add · path" / "Replace · path". There is no content comparison, no line diff, no change counts anywhere.
+2. GitHub rate limits come back as 403 (`x-ratelimit-remaining: 0`) and secondary limits as 403 with `retry-after`. `request()` only maps 429. Parse both headers and surface "wait N seconds/minutes". Also handle 403 SSO and 422 validation with readable messages.
+3. `request()` hardcodes `method: body ? "POST" : "GET"`. This blocks branch creation, DELETE, PUT/PATCH and PR merge. Add an explicit method parameter.
+4. GitHub commits only send `additions`. There is no way to delete a remote file. Add `deletions` to `CreateCommitOnBranchInput`.
+5. GitLab push makes one sequential `commits?path=` request per existing file to get `last_commit_id`. Parallelise with a bounded pool (e.g. 6 at a time).
+6. Empty repositories cannot be pushed to (there is no branch). Add a first-commit path: GitHub needs the git data API (blob -> tree -> commit -> create ref) or `PUT /contents`; GitLab `POST /repository/commits` with a new branch. Verify what each API accepts for a truly empty repo.
+7. No remote reading at all: you cannot browse repo files, open a remote file, delete a remote file, rename one (upsert new + delete old), or compare staged files against the remote. `review()` only returns the head SHA and a set of existing paths.
+8. `git/trees?recursive=1` with `truncated: true` throws. For large repos, fall back to walking directories lazily (non-recursive tree calls, expanded on demand) instead of blocking the user.
+9. `App.tsx` is a monolith - roughly 90% of the app in one component. Every new feature will make it worse.
+10. No test runner, no linter, and `npm run build` does not typecheck. Add `"typecheck": "tsc -b"` and run it before build. Add vitest.
+11. `src/plane.webp` (80 KB, inlined to ~107 KB) is decorative and part of the "silly" identity. Remove it and replace with the new mark (section 7).
+12. The keydown `useEffect` has no dependency array and re-subscribes on every render. Clean it up while splitting.
+13. `inspect()` can false-positive on docs or test fixtures mentioning token patterns. Keep the block, but add an explicit, clearly worded "I have checked this file - include it anyway" per-file override that is remembered only for the session, never persisted.
+14. Native `confirm()` is used for destructive actions. Replace with an in-app confirmation that states what will happen and how to undo it (low priority, do it when touching those dialogs).
+15. README promises a single file but the favicon is an external `./lift.svg`. Inline the favicon as a data URI (CSP already allows `data:` images) or drop the claim.
+
+Verify with a real API call, do not assume:
+- Whether GitHub GraphQL `createCommitOnBranch` creates a branch that does not yet exist (if it does, new-branch + commit is one call; if not, create the ref first).
+- Whether GitLab `POST /projects/:id/repository/commits` works on an empty project.
+- Whether GitHub's OAuth token endpoint allows a browser exchange (see section 6).
+
+## 5. Target architecture
+Restructure to this, without changing behaviour:
+
+```
+src/
+  core/          pure TypeScript, no DOM, unit-tested
+    diff.ts      line diff + per-file change summary (added/removed/renamed/binary/unchanged)
+    hash.ts      git blob SHA-1 = sha1("blob " + byteLength + "\0" + bytes), via crypto.subtle
+    ignore.ts    moved from files.ts
+    validate.ts  allowed(), path conflict checks, credential scan
+    commit.ts    ChangeSet -> provider payload builders; pure functions returning request descriptions
+    encode.ts    chunked base64, payload() Blob serialiser
+    draft.ts     Draft type, empty draft
+  providers/
+    types.ts     GitProvider interface
+    http.ts      request(method, path, body, opts): rate-limit/retry/error mapping
+    github.ts
+    gitlab.ts
+    index.ts     getProvider("GitHub" | "GitLab", token)
+  state/
+    useDraft.ts     reducer + IndexedDB persistence (key `gitlift-v1`, debounced, additive migration)
+    useAccounts.ts  in-memory accounts, optional sessionStorage "remember for this tab"
+  ui/
+    AppShell, Header, Workspace, ChangesPanel, RepositoryBrowser, DiffView, ReviewDialog,
+    HistoryDialog, CommandPalette, Toasts, ConfirmDialog, Icon
+  App.tsx        shell only
+```
+
+`GitProvider` interface (extend, do not special-case in the UI):
+`login()`, `repos()`, `branches(repo)`, `head(repo, branch)`, `tree(repo, ref)` (lazy, per-directory, with blob SHA per file), `readBlob(repo, sha)` (text or binary flag, size-capped), `commit(repo, branch, {expectedHead, message, upserts: {path, base64}[], deletions: string[]})` -> commit URL and new SHA, `createBranch(repo, name, fromSha)`, `commits(repo, branch, {path?, page})`, `compare(repo, base, head)`, `openProposal(...)`, `proposals(repo, state)`, `mergeProposal(...)`, `revertCommit(...)`. Every method returns plain data or throws an Error with a user-readable message. No React, no `fetch` outside `http.ts`.
+
+Efficiency rules:
+- Use the blob SHA from the tree to classify staged files as unchanged without downloading anything. Unchanged files are shown as "No change" and excluded from the commit automatically.
+- Fetch old content only when the user expands a file's diff. Cache blobs in memory (and IndexedDB for small text blobs keyed by provider/repo/sha, with a size cap and eviction).
+- Compute SHA-1 and line diffs in a Worker for files over ~256 KB.
+- Load trees lazily per directory (top-level first). Never pull a full recursive tree for huge repos.
+- One request per commit. Batch deletions and upserts into the same provider call.
+- Keep base64 chunking as it is, but build the request per file to reduce peak memory instead of holding every encoded file at once.
+
+## 6. Sign-in
+- GitLab.com: OAuth 2.0 Authorization Code + PKCE, public client, no secret, pure static. Authorize `https://gitlab.com/oauth/authorize`, token `https://gitlab.com/oauth/token`. Redirect back to the app origin. Random `state` and `code_verifier` in sessionStorage, cleared after use. Scopes `read_api write_repository`. Add `https://gitlab.com/oauth/token` to CSP `connect-src` (the current rule only allows `https://gitlab.com/api/v4/`). Keep PAT as "Advanced".
+- GitHub: the token endpoint is believed not to allow browser exchange. Verify once with a real fetch. Then implement: (a) GitHub App sign-in through a tiny stateless Cloudflare Worker (or equivalent) that only swaps `code` for `access_token`, logs nothing, stores nothing; users choose exactly which repos to grant; add the Worker origin to CSP `connect-src`; (b) fine-grained PAT as the zero-backend fallback and the default until the Worker exists. Plain wording: "GitHub Apps give you a list of your repos and you tick which ones GitLift can touch."
+- Tokens: memory by default. Optional "remember until I close this tab" uses sessionStorage. Never localStorage. On 401, drop the account and prompt reconnect.
+- Update the Connect dialog copy to match: PAT scopes, the GitHub App option, and the exact privacy statement.
+
+## 7. Icon and identity
+Replace the orange paper plane (`public/lift.svg`) and remove `plane.webp`. The mark is a commit line rising through a shaft into an upward chevron with one branch node: abstract, git-based, no feature illustration, legible at 16px. Starting point (render it and check at 16px and 32px, light and dark):
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>@media (prefers-color-scheme: dark){.bg{fill:#e2e8f0}.fg{stroke:#0f172a}}</style>
+  <rect class="bg" width="32" height="32" rx="8" fill="#0f172a"/>
+  <g class="fg" fill="none" stroke="#f8fafc" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 24V9"/>
+    <path d="M7.5 13.5 12 9l4.5 4.5"/>
+    <path d="M12 20c0-4.5 8.5-3 8.5-8.5"/>
+  </g>
+  <circle cx="12" cy="24" r="2.6" fill="#f8fafc"/>
+  <circle cx="20.5" cy="11" r="2.6" fill="#34d399"/>
+</svg>
+
+Deliver: `public/lift.svg` (favicon, also inlined as a data URI in `index.html`), a solid-background variant that does not rely on transparency, a 180px PNG apple-touch icon, `public/site.webmanifest` (name, short_name, theme/background colour, icons), and use the same mark in the empty-state drop zone instead of the plane. Do not add a PWA service worker yet.
+
+## 8. UX rules for casual users
+- Plain words first, git term small beside them: "Save changes · commit", "Changes on main", "Propose to main · pull request", "Undo this commit · revert".
+- Show a preview before every write. State exactly what will happen: which repo, which branch, which files added, changed, deleted.
+- Every destructive action asks once, says how to undo it, and is recoverable by a revert.
+- Errors always say what happened and what to do next. No raw provider JSON, no status codes in the main message.
+- Progress for every network operation. Partial failures say precisely which target succeeded and what remains staged.
+- Everything reachable by click; shortcuts are an accelerator, not a requirement. Keep Ctrl/Cmd+K and existing shortcuts working.
+- Must work on a phone: no drag-only paths; file pickers, and tapping works everywhere.
+- No sign-up, no email, no dark patterns, no feature bloat that hides the main action.
+
+## 9. Roadmap - build in this exact order
+Stop at the end of each phase, report, and wait for approval before the next.
+
+Phase 0 - Cleanup and safety net (no visible behaviour change):
+- Add typecheck, vitest, `build` runs typecheck first. Rename package to `gitlift`.
+- Split into `core/`, `providers/`, `state/`, `ui/` as above. Move logic out of `App.tsx` and `api.ts`; UI must not call `fetch`.
+- Implement `http.ts` method support, 403/rate-limit/Retry-After handling, and `GitProvider` interface with both adapters behind it.
+- Fix issues 4, 5, 6, 8, 12, 14 from section 4.
+- New icon, manifest, remove `plane.webp`, favicon data URI.
+- Add an error boundary and a top-level "something went wrong - reload" state.
+- Unit tests: `allowed`, `filterItems`, chunked base64 (including a 3 MB + 1 byte file), `payload`, `inspect`, path-conflict detection, GitHub GraphQL payload builder, GitLab actions payload builder, draft restore validation.
+- Acceptance: identical behaviour, existing `gitlift-v1` drafts still load, typecheck+tests+build pass.
+
+Phase 1 - Repository workspace (the "more than push" core):
+- After a repo and branch are chosen, load the top-level tree lazily. Left panel has two views: "Changes" (staged) and "Repository" (remote files).
+- Repository browser: folders expand on demand, files open in a read-only text preview (binary shown as "Binary file · size"), per-file actions Delete and Rename (rename = upsert new path + delete old path). Download a remote file.
+- Every staged file gets a status computed from blob SHAs: New, Changed, Unchanged, Deleted, Renamed. Unchanged is excluded from the commit and shown as "No change".
+- Diff view in `core/diff.ts`: unified line diff with +/- counts, collapsed context for long files, binary notice, size guard. No HTML injection.
+- Review dialog becomes a real change review: per file status, +/-, expandable diff, final list of upserts and deletions per destination.
+- `commit()` sends upserts and deletions in one atomic commit for both providers, with the expected-head guard and the existing GitLab `last_commit_id` check.
+- Acceptance: open a repo, see its files, edit paths, add files, delete a remote file, review real diffs, commit as one commit on GitHub, GitLab, or both. SHA-unchanged files are skipped without downloading them.
+
+Phase 2 - Branches and proposals:
+- Create branch from the current branch head (GitHub: use the verified GraphQL option or create ref; GitLab: `POST /repository/branches`).
+- "Propose changes": commit to a new branch and open a PR/MR with title and description (prefilled from the commit message), in one guided flow.
+- List open proposals for the repo, view one (title, source -> target, mergeable state, checks state if cheap), merge (merge or squash), and close. Needs method support already added in Phase 0.
+- Acceptance: from staged files to an open PR/MR in one flow, and merge with no conflicts.
+
+Phase 3 - History and undo:
+- Commit list for the branch, paginated (30 at a time), with author, date, title, short SHA, link to the provider.
+- Open a commit to see its files and diffs (reuse `compare`).
+- Revert a commit as a new commit (GitHub: build the inverse change set via compare and commit it; GitLab: `POST /commits/:sha/revert`). Restore a single file from a past commit (upsert with its old content).
+- Compare two branches (base...head) using the same diff view.
+- Acceptance: revert an earlier commit from the UI on both providers, with a confirmation that explains it adds a new commit and does not erase history.
+
+Phase 4 - Editor, conflicts, more hosts:
+- Drop `singlefile`, let Vite emit assets, tighten CSP (`script-src 'self'`, keep `style-src` only as needed). Verify worker creation still satisfies CSP.
+- CodeMirror 6 editor for editing a staged or remote text file in place, and a merge view for conflicts.
+- Conflict flow: if the commit is rejected because the head moved, keep the user's changes, reload the new head, show what changed remotely, and offer "apply my changes on top" as a new review.
+- Finish GitLab OAuth (section 6), then add Gitea/Codeberg as another `GitProvider` adapter. Improve "Both": preflight both destinations before writing anything; if the second still fails, keep only it staged with a clear message.
+- PWA install and offline drafts only if it does not compromise the CSP/privacy posture.
+- Acceptance: edit a file in-browser, resolve a moved-head conflict, sign in to GitLab without a token, add a third provider without touching the UI.
+
+## 10. Constraints and quality bar
+- TypeScript strict. No `any` in `core/` or `providers/`.
+- Never log tokens. Never put tokens in URLs or localStorage.
+- Every provider write is one atomic commit per provider. No per-file commits.
+- Pure logic in `core/` is tested. UI gets at most a few smoke tests; do not chase coverage on JSX.
+- New dependencies need a one-line justification. Pre-approved: `diff` (or write your own Myers diff in `core/diff.ts`), CodeMirror 6 packages in Phase 4, vitest. Nothing else without asking.
+- Keep README current at the end of each phase: features, entry paths, where data lives (`gitlift-v1`, `lift-theme`), the privacy statement, the sign-in options, and what remains.
+- Do not remove or weaken existing protections (path filters, secret scan, memory-only tokens, backup warnings) to make a feature easier.
+- If an API behaviour is uncertain, test it with a real request and report the result rather than guessing.
+
+## 11. Start now
+Do Phase 0 completely. Then stop and report: files created/moved/deleted, test results, typecheck and build results, anything you had to verify against the real GitHub/GitLab APIs and what you found, and any decision you made differently from this brief with the reason. keep the phases that is done and don't stop until it's fully done.
