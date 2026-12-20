@@ -4,7 +4,7 @@ export type Account = { provider: string; token: string; user: string; remember?
 export type Repo = { name: string; branch: string };
 export type Entry = { path: string; sha: string; mode: string };
 export type Review = { sha: string | null; existing: Set<string>; blobs: Map<string,string> };
-export type Proposal={id:number;title:string;source:string;target:string;sha:string;state:string;url:string};
+export type Proposal={description?:string;checks?:string;id:number;title:string;source:string;target:string;sha:string;state:string;url:string};
 export type Pitch={source:string;title:string;description:string};
 export type Decision='merge'|'squash'|'close';
 export type Revision={sha:string;parents:string[];title:string;date:string;author:string;url:string};
@@ -16,6 +16,7 @@ export interface GitProvider {
   createBranch(repo:string,name:string,fromSha:string):Promise<void>;
   openProposal(repo:string,target:string,pitch:Pitch):Promise<string>;
   proposals(repo:string):Promise<Proposal[]>;
+  proposal(repo:string,id:number):Promise<Proposal>;
   decide(repo:string,proposal:Proposal,decision:Decision):Promise<void>;
   readBlob(repo:string, sha:string):Promise<Blob>;
   child(entry:Entry, root:string):string;

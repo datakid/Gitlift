@@ -201,36 +201,40 @@ export function useWorkspace() {
       setBranches(await service(t.provider).branches(t.repo)),
     );
   }
-  function prepare() {
+  const [snapshot,rememberStatus]=useState<{draft:Draft;revision:number;labels:Map<Item,string>}>();
+  const statuses=snapshot?.draft===d&&snapshot.revision===revision?snapshot.labels:undefined;
+  function prepare(){checkFiles(false);}
+  function checkFiles(statusOnly:boolean) {
     if (!d.items.length) return notify("Add files or a folder first.");
     for (const t of destinations) {
       if (!accounts[t.provider] || !t.repo) return repository(t.provider);
       if (!t.branch) return branch(t);
     }
-    if (!d.message.trim()) {
+    if (!statusOnly&&!d.message.trim()) {
       open();
       message.current?.focus();
       return notify("Write a short description of your changes.");
     }
-    open("Review push");
+    if(!statusOnly)open("Review push");
+    rememberStatus(undefined);
     compare(undefined);
     run("Checking files and destinations", async () => {
       flag(undefined);
       try { await inspect(d,checked.current); }
       catch(e){ if(e instanceof SecretWarning) flag(e); throw e; }
-      compare(
-        await Promise.all(
-          destinations.map((t) => plan(t,service(t.provider))),
-        ),
-      );
+      const plans=await Promise.all(destinations.map(t=>plan(t,service(t.provider))));
+      const labels=new Map<Item,string>();
+      d.items.forEach((item,i)=>labels.set(item,plans.map((p,j)=>{
+        const row=p.rows[i];
+        return (d.mirror?destinations[j].provider+': ':'')+row.status+(row.conflict?' · conflict':'');
+      }).join(' · ')));
+      rememberStatus({draft:d,revision,labels});
+      if(!statusOnly)compare(plans);
     });
   }
   const [proposalUrl,link]=useState('');
   async function movedReview(t:Draft,previous:Plan){
-    const next=await plan(t,service(t.provider));
-    for(const row of next.rows) {
-      if(row.old!==previous.blobs.get(row.item.from||row.item.path)&&row.status!=='No change') row.conflict=true;
-    }
+    const next=await plan(t,service(t.provider),previous);
     refresh(n=>n+1);
     return next;
   }
@@ -286,8 +290,13 @@ export function useWorkspace() {
           if (i) update(t);
           expire(e);
           if(!pitch&&e instanceof Error&&e.message.includes('Branch changed')){
-            const next=await movedReview(t,review[i]);
-            compare(i?[next]:[next,...review.slice(1)]);
+            try {
+              const next=await movedReview(t,review[i]);
+              compare(i?[next]:[next,...review.slice(1)]);
+            } catch(refreshError) {
+              expire(refreshError);
+              throw Error((i?`GitHub ${review[0].changes.length?'succeeded':'needed no changes'}. Only GitLab remains staged. `:'')+'Branch changed. Draft kept. '+(refreshError instanceof Error?refreshError.message:'Refresh the repository and review again.'));
+            }
           }
           throw Error(
             (pitch?`Created ${pitch.source}. Check its history before retrying. `:'')+
@@ -453,6 +462,8 @@ export function useWorkspace() {
     repository,
     branch,
     prepare,
+    statuses,
+    checkStatus:()=>checkFiles(true),
     push,
     exportDraft,
     importDraft,

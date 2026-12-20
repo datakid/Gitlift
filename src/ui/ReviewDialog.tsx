@@ -17,8 +17,9 @@ export function ReviewDialog({state}:{state:WorkspaceState}){
     {destinations.map((t,k)=><div key={t.provider+review[k].sha}>
       <strong>{t.provider} · {t.repo} / {t.branch} · {review[k].sha?.slice(0,8)||'First commit'}</strong>
       <p>{review[k].upserts.length} files to write · {review[k].deletions.length} to delete. Undo with a new revert commit.</p>
-      {review[k].rows.map(({item,status,old,conflict})=>status==='No change'?<p key={item.path}>No change · {item.path}</p>:<div key={item.path}>
+      {review[k].rows.map(({item,status,old,conflict,prior,remoteChanged})=>status==='No change'?<p key={item.path}>No change · {item.path}</p>:<div key={item.path}>
         {conflict&&<p className="error">Remote file changed since staging. Check the latest version below.</p>}
+        {remoteChanged&&<DiffView label={`Remote ${!prior?'addition':!old?'deletion':'edit'} · ${item.from||item.path}`} onError={state.expire} load={async()=>[prior?await state.service(t.provider).readBlob(t.repo,prior):new Blob(),old?await state.service(t.provider).readBlob(t.repo,old):new Blob()]}/>}
         {conflict&&!item.remove&&old&&(merge&&merge.snapshot===review&&merge.key===t.provider+item.path?<Suspense fallback="Loading editor…"><Editor original={merge.original} file={item.file} save={file=>{state.patch({items:d.items.map(i=>i===item?{...i,file,base:old}:i)});edit(undefined);state.open();state.notify('Merged file staged. Review again before pushing.');}}/></Suspense>:<button disabled={!!busy} className="outlineBtn" onClick={()=>state.run('Reading latest file',async()=>edit({snapshot:review,key:t.provider+item.path,original:await state.service(t.provider).readBlob(t.repo,old)}))}>Resolve in editor</button>)}
         {merge?.snapshot===review&&merge.key===t.provider+item.path&&<button onClick={()=>edit(undefined)}>Cancel editing</button>}
         <DiffView label={`${status} · ${item.from?item.from+' → ':''}${item.path}`} onError={state.expire} load={async()=>[old?await state.service(t.provider).readBlob(t.repo,old):new Blob(),item.remove?new Blob():item.file]}/>

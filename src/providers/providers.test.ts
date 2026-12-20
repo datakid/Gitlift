@@ -45,6 +45,18 @@ it.each([
     await expect(getProvider("GitHub", "").login()).rejects.toThrow(message);
   },
 );
+it('reads proposal details and rejects stale closed requests',async()=>{
+  const api=getProvider('GitLab','');
+  const fetcher=vi.fn().mockResolvedValueOnce(json({iid:2,state:'opened',sha:'abc',description:'Details',head_pipeline:{status:'pending'},detailed_merge_status:'checking'})).mockResolvedValueOnce(json({state:'closed'}));
+  vi.stubGlobal('fetch',fetcher);
+  await expect(api.proposal(repo,2)).resolves.toMatchObject({id:2,description:'Details',checks:'pending',sha:'abc'});
+  expect(fetcher.mock.calls[0][0]).toBe('https://gitlab.com/api/v4/projects/team%2Fdemo/merge_requests/2');
+  await expect(api.proposal(repo,2)).rejects.toThrow('no longer open');
+});
+it('recognizes a stale revision before generic validation errors',async()=>{
+  vi.stubGlobal('fetch',async()=>json({message:'The file has changed since you started editing it'},422));
+  await expect(http('GitLab','').request('POST','/test',{})).rejects.toThrow('Branch changed');
+});
 it("supports explicit HTTP methods and empty replies", async () => {
   const mock = vi.fn(
     async (_url: string, _init: RequestInit) =>

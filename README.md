@@ -1,20 +1,20 @@
 # GitLift
 
-Browser workspace for GitHub, GitLab.com and Codeberg. Based on the active Phase 0 application in [datakid/Gitlift](https://github.com/datakid/Gitlift) (main tree inspected at `4c86ec0952dddc6c1dad752efc9092828d1ae2d5`). This is an independent source workspace, not a commit to that repository or a deployed release.
+Browser workspace for GitHub, GitLab.com and Codeberg. Based on [datakid/Gitlift at c9f164f](https://github.com/datakid/Gitlift/tree/c9f164f0f3af4e04d1491df9c56a615a8525c391). All 71 original paths are retained, including legacy files outside the active entry graph. This is an independent source workspace, not a commit to that repository or a deployed release.
 
 ## Run and validate
 
 Use Node 22.12+ and npm in the extracted project directory:
 
 ```sh
-npm install
+npm ci
 npm run typecheck
 npm test
 npm run build
 npm run preview
 ```
 
-Use `npm run dev` for development. The dependency list changed: generate and review the new package-lock.json before switching to `npm ci`. Build runs TypeScript first. Serve only `dist/` over HTTPS, not the raw project. The source-only static preview runs `source.js` for file inspection and ZIP export. Vite replaces that entry with `src/main.tsx` in dev and production. Production uses separate local assets, lazy CodeMirror chunks and `script-src 'self'`. Dev permits Vite's React refresh preamble. There is no service worker, telemetry, hosted font or runtime CDN.
+Use `npm run dev` for development. The original package-lock.json is included in the source ZIP. For Vercel, use the repository root, Vite, `npm run build` and `dist` output. Build runs TypeScript first. Serve only `dist/` over HTTPS, not the raw project. The source-only static preview runs `source.js` for file inspection and ZIP export. Vite replaces that entry with `src/main.tsx` in dev and production. Production uses separate local assets, lazy CodeMirror chunks and `script-src 'self'`. Dev permits Vite's React refresh preamble. There is no service worker, telemetry, hosted font or runtime CDN.
 
 `src/main.tsx` → `App.tsx` → `ui/AppShell.tsx`. Core validation, draft restore, encoding, Git hashes, line comparisons and commit planning live in `src/core`. `src/providers` supplies transport and host adapters. `src/state` handles drafts, accounts and workflow. `src/ui` holds components. `diff` supplies bounded line diffs; CodeMirror view/state provide editing, commands add undo and key bindings, merge provides the conflict view. Vitest runs local tests, not real pushes. The old singlefile plugin and unused utilities are not needed.
 
@@ -22,8 +22,8 @@ Use `npm run dev` for development. The dependency list changed: generate and rev
 
 1. Select GitHub, GitLab, Codeberg or Both (GitHub + GitLab). Connect and pick a repository and branch. Drop files or folders into Changes, or use the file and folder pickers. Staged paths can be edited. Removing a staged item does not delete a remote file.
 2. Repository reads a snapshot, opening folders on demand. View, download or edit ordinary files, or stage a rename or deletion. Private paths and special entries are restricted. Use the refresh button after external changes. In Both mode the browser shows GitHub; review checks both destinations independently.
-3. Enter a commit message and choose Review & push. No change means the Git blob SHA matches, so the file is omitted. Expand a row for counts and line differences. A rename writes the destination and deletes the old path. If the branch moved, inspect the refreshed review, resolve text conflicts or explicitly accept applying your version. Review again after editing. Confirm only when the target, files and message are correct.
-4. For one initialized repository, use Branches & proposals to create a branch or inspect open proposals. During review choose Propose changes to create a branch, commit and request a merge. These are separate provider operations: if one fails, check the branch and request list before retrying. Review files and checks on the provider before merging, squashing or closing.
+3. Choose Check status to see each destination’s file statuses without writing anything. Enter a commit message and choose Review & push. No change means the Git blob SHA matches, so the file is omitted. Expand a row for counts and line differences. A rename writes the destination and deletes the old path. If the branch moved, expand the remote diff to see what changed since the prior snapshot, resolve text conflicts or explicitly accept applying your version. Review again after editing. Confirm only when the target, files and message are correct.
+4. For one initialized repository, use Branches & proposals to create a branch or inspect open proposals. View proposal loads the current description, revision and merge or pipeline status when supplied. During review choose Propose changes to create a branch, commit and request a merge. These are separate provider operations: if one fails, check the branch and request list before retrying. Review files and checks on the provider before merging, squashing or closing.
 5. Commit history shows 30 entries per page. Select one for a first-parent comparison or compare two branch tips. Restore a file by staging its past content. Undo a non-merge commit from an empty draft. GitHub and Codeberg stage inverse changes for review. GitLab uses its revert endpoint after confirmation, a dry run and another head check. Undo adds history, never rewrites it. Later edits to the same paths, unsupported modes or file/directory changes may require manual resolution.
 6. History in the top bar is local push history. Session manages backup, restore and local reset. Ctrl/⌘ K opens commands, Ctrl/⌘ O adds files, Ctrl/⌘ Shift O adds a folder, Ctrl/⌘ M focuses the message, Ctrl/⌘ Enter starts review, Ctrl/⌘ S exports a backup, and ? opens help. Stage editor changes before leaving the editor.
 
@@ -43,7 +43,7 @@ GitHub existing branches use one GraphQL commit with `expectedHeadOid`. GitLab b
 
 GitHub bootstrap uses a single Contents PUT for one file. Initialize separately before a multi-file first push. GitLab uses one create batch. Neither bootstrap is server-guarded against another first write. No force pushes. Remote blob decoding is limited to 8 MiB, text previews and editing to 1 MiB, comparison to 120 changed directory walks and 1,500 changed files. Oversized, binary, non-UTF-8 and very complex diffs require local inspection. Branch comparison uses the two tips, not a merge base. Empty directories and file modes are not modeled as staged changes. Some API listings omit mergeability; verify status on the provider.
 
-This source has not been compiled or run in the editing environment. The public repository tree and Codeberg's [published schema](https://codeberg.org/swagger.v1.json) were inspected. No authenticated writes, OAuth callbacks, deployment, ZIP extraction or upstream push were performed. Before release:
+This source has not been compiled or run in the editing environment. The source paths were checked against the public repository tree. Offline installation and a service worker are not included. No authenticated writes, OAuth callbacks, deployment, ZIP extraction or upstream push were performed. Before release:
 
 - Run the commands above. Verify the built CSP, workers, responsive layout, keyboard navigation, CodeMirror and original draft restore on a test origin.
 - Use disposable repositories to check GitHub single-file and GitLab multi-file first commits; initialize a branch between review and confirmation and ensure the app stops. Verify CORS and permissions for each provider, including Codeberg.

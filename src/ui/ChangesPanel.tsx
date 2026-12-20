@@ -152,7 +152,7 @@ export function ChangesPanel({ state }: { state: WorkspaceState }) {
                     }}
                   >
                     <File />
-                    <span>{item.remove?'Delete · ':item.from?`${item.from} → `:''}{item.path}</span>
+                    <span>{state.statuses&&`${state.statuses.get(item)} · `}{item.remove&&!state.statuses?'Delete · ':item.from?`${item.from} → `:''}{item.path}</span>
                   </button>
                   <small>{bytes(item.file.size)}</small>
                   <button
@@ -177,6 +177,7 @@ export function ChangesPanel({ state }: { state: WorkspaceState }) {
             </div>
             <div className="summary">
               {bytes(total)} · {d.items.length} files
+              <button disabled={!!state.busy} onClick={state.checkStatus}>{state.statuses?'Recheck':'Check status'}</button>
               <button onClick={() => open("Clear draft")}>Clear draft</button>
             </div>
           </>

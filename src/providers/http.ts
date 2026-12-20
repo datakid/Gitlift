@@ -49,11 +49,13 @@ function reason({ status, headers }: Response, detail: string) {
     return "Your organization requires single sign-on. Authorize your token through SSO and reconnect.";
   if (status === 403)
     return "Access denied. Check token permissions and branch protection.";
+  if (/expectedHeadOid|expected.*(?:oid|head)|head.*changed|last_commit_id|file has changed since/i.test(detail))
+    return "Branch changed. Review your changes again.";
   if (status === 422)
     return "The provider rejected the change. Check the branch, file paths and repository rules.";
   if (status === 404)
     return "Repository or branch not found. Check access and select it again.";
-  if (status === 409 || /expected.*(oid|head)|head.*changed/i.test(detail))
+  if (status === 409)
     return "Branch changed. Review your changes again.";
   return "Provider could not complete the request. Check permissions, branch rules and request size, then retry.";
 }

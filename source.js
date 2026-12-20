@@ -1,8 +1,9 @@
 const groups={
-  '':'README.md gitlift.txt index.html package.json tsconfig.json vite.config.ts source.js source.css',
+  '':'README.md gitlift.txt index.html package.json package-lock.json screenshot.png tsconfig.json tsconfig.tsbuildinfo vite.config.ts source.js source.css',
   public:'apple-touch-icon.png lift-solid.svg lift.svg site.webmanifest',
   exchange:'github.mjs',
-  src:'App.tsx main.tsx index.css',
+  src:'App.tsx api.ts files.ts main.tsx index.css plane.webp vite-env.d.ts',
+  'src/utils':'cn.ts',
   'src/core':'commit.ts core.test.ts diff.ts draft.ts encode.ts hash.ts ignore.ts path.ts plan.ts plan.test.ts validate.ts work.worker.ts',
   'src/providers':'blob.ts codeberg.ts github.ts gitlab.ts history.ts http.ts index.ts oauth.ts proposals.ts providers.test.ts shared.ts types.ts',
   'src/state':'useAccounts.ts useDraft.ts useWorkspace.ts',
@@ -26,7 +27,7 @@ async function open(path){
   selected=path;filter();$('.bar b').textContent=path;const pre=$('pre');pre.textContent='Loading…';$('#copy').disabled=true;
   try{
     const data=await read(path);if(selected!==path)return;
-    if(path.endsWith('.png')){const icon=new Image();icon.src='./'+path;pre.replaceChildren(icon);return;}
+    if(/\.(png|webp)$/.test(path)){const icon=new Image();icon.src='./'+path;pre.replaceChildren(icon);return;}
     pre.textContent=new TextDecoder().decode(data);$('#copy').disabled=false;$('#copy').textContent='Copy file';
   }catch(e){pre.textContent=e.message;}
 }
@@ -61,7 +62,6 @@ $('#zip').onclick=async()=>{
   try{
     const files=[];
     for(let i=0;i<paths.length;i+=6){status.textContent=`Packing ${i} / ${paths.length} files…`;files.push(...await Promise.all(paths.slice(i,i+6).map(async path=>[path,await read(path)])));}
-    files.push(['.gitignore',new TextEncoder().encode('node_modules/\ndist/\n*.tsbuildinfo\n.env\n.env.*\n.dev.vars\n')]);
     const a=document.createElement('a');a.href=URL.createObjectURL(zip(files));a.download='GitLift-source.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),15000);status.textContent='Archive prepared. Extract it before running npm install.';
   }catch(e){status.textContent=e.message;}finally{$('#zip').disabled=false;}
 };

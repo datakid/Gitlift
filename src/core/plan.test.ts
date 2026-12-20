@@ -22,6 +22,17 @@ describe('review',()=>{
     expect(result.upserts.map(i=>i.path)).toEqual(['d']);
     expect(api.readBlob).not.toHaveBeenCalled();
   });
+  it('compares the latest remote additions, edits and deletions against the reviewed snapshot',async()=>{
+    const api=getProvider('GitHub','');
+    const blobs=new Map([['added','new'],['edited','changed'],['same','same']]);
+    api.review=async()=>({sha:'latest',blobs,existing:new Set(blobs.keys())});
+    api.readBlob=vi.fn();
+    const items=['added','edited','deleted','same'].map(path=>({path,file}));
+    const previous={blobs:new Map([['edited','old'],['deleted','gone'],['same','same']])};
+    const result=await plan({...empty,items},api,previous);
+    expect(result.rows.map(r=>[r.prior,r.old,r.conflict])).toEqual([[undefined,'new',true],['old','changed',true],['gone',undefined,true],['same','same',false]]);
+    expect(api.readBlob).not.toHaveBeenCalled();
+  });
   it('refuses a rename collision and invalid backup metadata',()=>{
     expect(()=>classify({path:'a',from:'b',file},new Map([['a','one'],['b','two']]),'')).toThrow();
     expect(()=>validateDraft({...empty,items:[{path:'safe',file,from:'../bad'}]})).toThrow();

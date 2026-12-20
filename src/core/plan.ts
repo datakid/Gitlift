@@ -12,8 +12,9 @@ function work<T>(files:Blob[],fallback:()=>Promise<T>){
   }).finally(()=>worker.terminate());
 }
 export const compareFiles=(a:Blob,b:Blob)=>work([a,b],()=>diff(a,b));
+type PlanSnapshot=Pick<Review,'blobs'>;
 const hashes=new WeakMap<Blob,string>();
-export async function plan(d:Draft,api:GitProvider){
+export async function plan(d:Draft,api:GitProvider,previous?:PlanSnapshot){
   const review:Review=await api.review(d);
   const rows=[];
   for(const item of d.items){
@@ -24,7 +25,9 @@ export async function plan(d:Draft,api:GitProvider){
     }
     const old=review.blobs.get(item.from||item.path);
     const status=classify(item,review.blobs,sha||'');
-    rows.push({item,status,old,conflict:!!item.base&&item.base!==old&&status!=='No change'});
+    const prior=previous?previous.blobs.get(item.from||item.path):item.base;
+    const remoteChanged=(!!previous||!!item.base)&&prior!==old;
+    rows.push({item,status,old,prior,remoteChanged,conflict:status!=='No change'&&(remoteChanged||!!item.base&&item.base!==old)});
   }
   const changes=rows.filter(row=>row.status!=='No change').map(row=>row.item);
   const deletions=changes.flatMap(i=>i.from?[i.from]:i.remove?[i.path]:[]);
