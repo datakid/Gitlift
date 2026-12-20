@@ -157,10 +157,19 @@ export function useWorkspace() {
       if (map.has(i.path)) replaced++;
       map.set(i.path, i);
     }
-    patch({ items: [...map.values()] });
-    notify(
-      `${valid.length} files added${replaced ? `, ${replaced} replaced` : ""}${items.length > valid.length ? `. Skipped ${items.length - valid.length} private or excluded entries.` : ""}`,
-    );
+    const apply = () => {
+      patch({ items: [...map.values()] });
+      notify(
+        `${valid.length} files added${replaced ? `, ${replaced} replaced` : ""}${items.length > valid.length ? `. Skipped ${items.length - valid.length} private or excluded entries.` : ""}`,
+      );
+    };
+    if (replaced) {
+      confirmAction(
+        "Replace staged files",
+        `${replaced} matching ${replaced === 1 ? "path" : "paths"} will be replaced in your local draft. Re-add the original files to undo this. Nothing will be pushed.`,
+        apply,
+      );
+    } else apply();
   }
   function pick(dir = false) {
     open();
@@ -261,8 +270,11 @@ export function useWorkspace() {
     });
   }
   function exportDraft() {
-    open();
-    run("Preparing backup", async () => backup(d));
+    confirmAction(
+      "Export JSON",
+      "This unencrypted backup includes your staged files, message and destinations, but not your connection tokens or push history. Keep it somewhere private.",
+      () => run("Preparing backup", () => backup(d)),
+    );
   }
   function importDraft() {
     open();

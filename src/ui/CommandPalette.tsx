@@ -12,6 +12,7 @@ export function CommandPalette({ state }: { state: WorkspaceState }) {
     repos,
     match,
     busy,
+    error,
     changeTarget,
     provider,
     open,
@@ -72,7 +73,7 @@ export function CommandPalette({ state }: { state: WorkspaceState }) {
                   {r.name}
                 </button>
               ))}
-            {!busy && !repos.some((r) => match(r.name)) && (
+            {!busy && !error && !repos.some((r) => match(r.name)) && (
               <p>No repositories found. Check token access or your search.</p>
             )}
           </div>
@@ -94,7 +95,7 @@ export function CommandPalette({ state }: { state: WorkspaceState }) {
                 {b}
               </button>
             ))}
-            {!busy && !branches.length ? (
+            {!busy && !error && !branches.length ? (
               <button
                 onClick={() => {
                   changeTarget(
@@ -108,7 +109,7 @@ export function CommandPalette({ state }: { state: WorkspaceState }) {
                 Use {current.branch || "main"} for the first commit
               </button>
             ) : (
-              !busy && !branches.some(match) && <p>No matching branches.</p>
+              !busy && !error && !branches.some(match) && <p>No matching branches.</p>
             )}{" "}
           </div>
         </>

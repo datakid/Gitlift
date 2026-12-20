@@ -1,6 +1,6 @@
 import { gitlabPayload } from "../core/commit";
 import { http } from "./http";
-import { parts, enc, moved, resolveHead, review } from "./shared";
+import { checkChanges, parts, enc, moved, resolveHead, review } from "./shared";
 import type { GitProvider } from "./types";
 function base(repo: string) {
   return "/projects/" + enc(parts(repo).join("/")) + "/repository";
@@ -47,6 +47,7 @@ export function gitlab(token: string): GitProvider {
       return review(api, d, (_, commit) => commit);
     },
     async commit(repo, branch, c, existing) {
+      checkChanges(c, existing);
       const url = base(repo) + "/commits";
       const revisions = new Map<string, string>();
       const queue = [...c.upserts.map((u) => u.path), ...c.deletions].filter(

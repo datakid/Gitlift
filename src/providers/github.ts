@@ -1,6 +1,6 @@
 import { githubPayload } from "../core/commit";
 import { http } from "./http";
-import { parts, enc, moved, resolveHead, review } from "./shared";
+import { checkChanges, parts, enc, moved, resolveHead, review } from "./shared";
 import type { Entry, GitProvider } from "./types";
 function base(repo: string) {
   return "/repos/" + parts(repo).map(enc).join("/");
@@ -55,7 +55,8 @@ export function github(token: string): GitProvider {
         );
       return result;
     },
-    async commit(repo, branch, c) {
+    async commit(repo, branch, c, existing) {
+      checkChanges(c, existing);
       if ((await head(repo, branch)) !== c.expectedHead) throw Error(moved);
       if (!c.expectedHead) {
         if (c.deletions.length || c.upserts.length !== 1)

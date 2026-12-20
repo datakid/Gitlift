@@ -1,3 +1,5 @@
+import { allowed } from "../core/path";
+import type { ChangeSet } from "../core/commit";
 import type { Draft } from "../core/draft";
 import type { GitProvider, Entry } from "./types";
 import { ProviderError } from "./http";
@@ -7,6 +9,16 @@ export function parts(repo: string) {
   if (chunks.length < 2 || chunks.some((p) => !p || p === "." || p === ".."))
     throw Error("Select a valid repository.");
   return chunks;
+}
+export function checkChanges(changes: ChangeSet, existing: ReadonlySet<string>) {
+  const paths = [...changes.upserts.map((u) => u.path), ...changes.deletions];
+  if (!paths.length || !changes.message.trim())
+    throw Error("Add files and a commit message before pushing.");
+  if (!paths.every(allowed) || new Set(paths).size !== paths.length)
+    throw Error("Unsafe or repeated file path. Review your changes again.");
+  if ((!changes.expectedHead && existing.size) ||
+      changes.deletions.some((path) => !existing.has(path)))
+    throw Error("Cannot verify files to remove. Review the destination again.");
 }
 export const moved = "Branch changed. Review your changes again.";
 export async function resolveHead(
@@ -44,7 +56,12 @@ export async function review(
     for (const [i, name] of names.entries()) {
       if (!dirs.has(dir)) {
         const rows = await api.tree(d.repo, ref, dir);
-        dirs.set(dir, new Map(rows.map((row) => [row.path, row])));
+        const entries = new Map(rows.map((row) => [row.path, row]));
+        if (entries.size !== rows.length || rows.some((row) =>
+          !row.path || !row.mode || !row.sha ||
+          row.path.split("/").slice(0, -1).join("/") !== dir))
+          throw Error("Incomplete directory listing. Check for file conflicts and review again.");
+        dirs.set(dir, entries);
       }
       const full = dir ? dir + "/" + name : name;
       const entry = dirs.get(dir)?.get(full);

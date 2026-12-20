@@ -49,16 +49,25 @@ export function useDraft(choose: (p: string) => void) {
     if (!ready || !writable) return;
     let active = true;
     save("Saving…");
-    const timer = setTimeout(
-      () =>
-        set(key, { d, logs })
-          .then(() => active && save("Saved locally"))
-          .catch(() => active && save("Not saved")),
-      180,
-    );
+    let pending = true;
+    const flush = () => {
+      if (!pending) return;
+      pending = false;
+      set(key, { d, logs })
+        .then(() => active && save("Saved locally"))
+        .catch(() => active && save("Not saved"));
+    };
+    const hide = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    const timer = setTimeout(flush, 180);
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("pagehide", flush);
     return () => {
       active = false;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("pagehide", flush);
     };
   }, [ready, writable, d, logs]);
   const patch = (p: Partial<Draft>) => update((old) => ({ ...old, ...p }));

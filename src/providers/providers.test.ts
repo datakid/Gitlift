@@ -91,7 +91,7 @@ it("blocks symlink traversal", async () => {
     json(
       url.includes("/branches/")
         ? { commit: { sha: "abc" } }
-        : { tree: [{ path: "src", mode: "120000" }] },
+        : { tree: [{ path: "src", sha: "link", mode: "120000" }] },
     ),
   );
   await expect(getProvider("GitHub", "").review(draft)).rejects.toThrow(
@@ -197,4 +197,54 @@ it("uses the original commit for every GitLab subtree and encodes paths", async 
     new Set(["src/b"]),
   );
   expect(paths).toEqual(["", "src"]);
+});
+
+it.each(["GitHub", "GitLab"])("blocks unreviewed deletions on %s", async (name) => {
+  const network = vi.fn();
+  vi.stubGlobal("fetch", network);
+  await expect(getProvider(name, "").commit(repo, branch,
+    { ...changes, deletions: ["unknown"] }, new Set())).rejects.toThrow("verify");
+  expect(network).not.toHaveBeenCalled();
+});
+
+it.each(["GitHub", "GitLab"])("rechecks %s before a first commit", async (name) => {
+  const methods: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    methods.push(init.method!);
+    return url.includes("branches?") ? json([{name: "other"}]) : json({}, 404);
+  });
+  await expect(getProvider(name, "").commit(repo, branch,
+    {...changes, expectedHead: null}, new Set())).rejects.toThrow("not found");
+  expect(methods).toEqual(["GET", "GET"]);
+});
+
+it.each(["GitHub", "GitLab"])("fails closed on incomplete %s entries", async (name) => {
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url.includes("branches/")) return json({commit:{sha: "abc", id: "abc"}});
+    const tree = [{path: "src", mode: "040000"}];
+    return json(name === "GitHub" ? {tree} : tree);
+  });
+  await expect(getProvider(name, "").review(draft)).rejects.toThrow("Incomplete");
+});
+
+it("does not continue on a truncated single GitHub directory", async () => {
+  vi.stubGlobal("fetch", async () => json({tree: [], truncated: true}));
+  await expect(getProvider("GitHub", "").tree(repo, "abc")).rejects.toThrow("directory");
+});
+
+it("sends one GitHub mutation for a reviewed mixed commit", async () => {
+  const writes: unknown[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "GET") return json({commit: {sha: "abc"}});
+    expect(url).toBe("https://api.github.com/graphql");
+    writes.push(JSON.parse(await (init.body as Blob).text()));
+    return json({data: {createCommitOnBranch: {commit: {url: "ok", oid: "done"}}}});
+  });
+  const result = await getProvider("GitHub", "").commit(repo, branch,
+    {...changes, deletions: ["old"]}, new Set(["old"]));
+  expect(result.sha).toBe("done");
+  expect(writes).toMatchObject([{variables: {input: {
+    expectedHeadOid: "abc",
+    fileChanges: {additions: [{path: "new", contents: "Yg=="}], deletions: [{path: "old"}]},
+  }}}]);
 });

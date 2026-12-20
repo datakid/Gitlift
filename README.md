@@ -4,7 +4,7 @@ Push files and folders to GitHub, GitLab.com, or both from a static browser app.
 
 ## Push a change
 
-1. Drop files or folders into **Staged files**, or use **Browse files** / **Add folder**. Click a file for a text-only preview and path editing. Matching staged paths replace earlier entries. **Use folder contents only** removes the outer directory.
+1. Drop files or folders into **Staged files**, or use **Browse files** / **Add folder**. Click a file for a text-only preview and path editing. Matching staged paths replace earlier entries only after confirmation. **Use folder contents only** removes the outer directory.
 2. Pick a provider, repository and branch. **Connect account** or the repository picker prompts for a personal access token.
 3. Write a commit message. Click **Review & push**, check the destinations and every addition and replacement, then **Confirm push**.
 
@@ -17,7 +17,7 @@ Push files and folders to GitHub, GitLab.com, or both from a static browser app.
 - **GitHub:** [fine-grained token](https://github.com/settings/personal-access-tokens/new), selected repositories, **Contents: Read and write**. Workflow changes may require additional permissions. Authorize organization SSO if required.
 - **GitLab.com:** [personal access token](https://gitlab.com/-/user_settings/personal_access_tokens) with `api` scope. This grants broad access; use a short expiry. OAuth is not part of this release.
 - Connection tokens live in memory only until disconnect or reload. Only the chosen providers receive API requests, directly from the browser. Review reads remote metadata. File contents are uploaded only after confirmation.
-- Draft files, paths, message, destinations and local push history are stored in this origin’s IndexedDB under `gitlift-v1` using the original `{d, logs}` structure. `lift-theme` in localStorage holds the theme. Keep the same origin to access existing drafts. Browser storage can be evicted. **Session → Export JSON** contains file contents and settings, **unencrypted**, not your connection tokens or history. Protect backups. On shared devices, use **Session → Local storage → Reset workspace** before leaving.
+- Draft files, paths, message, destinations and local push history are stored in this origin’s IndexedDB under `gitlift-v1` using the original `{d, logs}` structure. `lift-theme` in localStorage holds the theme. Keep the same origin to access existing drafts. Changes are debounced; hiding the page triggers a best-effort save. Wait for **Saved locally** before closing the page. Browser storage can be evicted. **Session → Export JSON** contains file contents and settings, **unencrypted**, not your connection tokens or history. Protect backups. On shared devices, use **Session → Local storage → Reset workspace** before leaving.
 - GitLift filters unsafe paths, common private files and nested `.gitignore` rules supplied with the drop. It checks for path conflicts and common credential patterns before upload. Check for other secrets yourself, especially in archives. Browser memory, storage, timeouts, provider size limits and branch rules apply. Use Git LFS for oversized files.
 
 ## Provider safeguards and limits
@@ -31,5 +31,11 @@ Push files and folders to GitHub, GitLab.com, or both from a static browser app.
 Use Node 22.12+ and npm. Run `npm ci`, `npm run dev`, `npm run typecheck`, `npm test` (Vitest), and `npm run build` (typecheck then Vite). `npm run preview` serves the built site. Deploy all of `dist/` via HTTPS on a trusted origin. Script, style, font and favicon are inlined; the web manifest and platform icons ship alongside `index.html`. No service worker.
 
 `index.html` → `src/main.tsx` → `src/App.tsx` (error boundary and shell). `src/core/` contains file, draft and commit logic; `src/providers/` contains adapters and the only HTTP transport; `src/state/` handles drafts, in-memory accounts and actions; `src/ui/` contains the panels, dialogs and browser file helpers. Vitest is the added test dependency for safety and transport regression tests.
+
+## Verification and scope
+
+`npm test` runs local core, provider and workspace tests. Tests use simulated provider responses and never upload files. Public GitHub and GitLab directory reads were checked separately. GitHub's [GraphQL documentation](https://docs.github.com/en/graphql/reference/commits) describes appending to an existing ref with a required expected head, not creating a branch. Anonymous GraphQL access was rejected. A cross-origin preflight and an invalid-code POST to the GitHub OAuth endpoint showed no browser CORS permission; no valid-code exchange was tested. No sign-in proxy is deployed.
+
+Before relying on bootstrap in production, verify the first push using disposable, genuinely empty projects: review a single file on GitHub and a multi-file batch on GitLab, confirm once, and check each host has exactly one root commit with the intended paths. Repeat after initializing the branch between review and confirmation; the app must stop without a second commit. Do not use production repositories for these checks.
 
 **Phase 0 only.** Still pending: authenticated empty-repository tests, repository browsing, content diffs, remote delete/rename UI, branch creation, proposals, remote history, revert, editing, conflict resolution and OAuth. The commit builders support deletions, but removing a staged file never deletes a remote file.
