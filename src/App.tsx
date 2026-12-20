@@ -29,11 +29,17 @@ import {
   Upload,
   X,
   BookMarked,
-  Plug,
+  UserRoundPlus,
+  Layers,
+  FolderPlus,
+  Link2,
+  WandSparkles,
   PanelTop,
   HardDrive,
 } from "lucide-react";
 import {
+  contents,
+  inspect,
   filterItems,
   allowed,
   backup,
@@ -56,12 +62,37 @@ const bytes = (n: number) =>
       : (n / 1048576).toFixed(1) + " MB";
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
 const themes = ["System", "Light", "Dark"];
+const hosts = ["GitHub", "GitLab"];
+function Mark({ name }: { name: string }) {
+  if (name === "Both") return <Layers />;
+  return name === "GitHub" ? (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 .6a11.7 11.7 0 0 0-3.7 22.8c.6.1.8-.25.8-.57v-2.17c-3.26.7-3.95-1.38-3.95-1.38-.53-1.35-1.3-1.7-1.3-1.7-1.05-.73.08-.71.08-.71 1.17.08 1.8 1.21 1.8 1.21 1.04 1.8 2.74 1.28 3.4.98.1-.76.41-1.28.75-1.57-2.6-.3-5.33-1.3-5.33-5.8 0-1.28.46-2.33 1.2-3.15-.12-.3-.52-1.5.12-3.1 0 0 .98-.32 3.22 1.2a11 11 0 0 1 5.85 0c2.24-1.52 3.22-1.2 3.22-1.2.64 1.6.24 2.8.12 3.1.75.82 1.2 1.87 1.2 3.15 0 4.5-2.74 5.5-5.35 5.8.43.36.8 1.08.8 2.18v3.16c0 .32.21.68.81.57A11.7 11.7 0 0 0 12 .6" />
+    </svg>
+  ) : (
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path
+        fill="#e24329"
+        d="M12 23 1.3 15Q0 14 .6 11L4 1Q4.5 0 5 1l3.1 8h7.8L19 1q.5-1 1 0l3.4 10q.6 3-.7 4Z"
+      />
+      <path
+        fill="#fc6d26"
+        d="M12 23 8.1 9 .6 11q-.6 3 .7 4zm0 0 3.9-14 7.5 2q.6 3-.7 4Z"
+      />
+      <path
+        fill="#fca326"
+        d="M12 23 .6 11q-.6 3 .7 4zm0 0 11.4-12q.6 3-.7 4Z"
+      />
+    </svg>
+  );
+}
 function App() {
   const [d, update] = useState<Draft>(empty),
     [ready, init] = useState(false),
     [saved, save] = useState("Loading"),
     [logs, log] = useState<Log[]>([]);
-  const [account, login] = useState<Account>(),
+  const [accounts, login] = useState<Record<string, Account>>({}),
+    [follow, afterLogin] = useState(false),
     [repos, setRepos] = useState<Repo[]>([]),
     [branches, setBranches] = useState<string[]>([]);
   const [provider, choose] = useState("GitHub"),
@@ -76,7 +107,7 @@ function App() {
     [error, warn] = useState(""),
     [drag, hover] = useState(false),
     [note, say] = useState("");
-  const [review, compare] = useState<Review>(),
+  const [review, compare] = useState<Review[]>(),
     [index, highlight] = useState(0),
     [preview, view] = useState(""),
     [path, rename] = useState(""),
@@ -89,10 +120,21 @@ function App() {
     dialog = useRef<HTMLDialogElement>(null);
   const timer = useRef(0);
   const patch = (p: Partial<Draft>) => update((old) => ({ ...old, ...p }));
-  const api = client(
-    account?.provider || provider,
-    account?.token || token.trim(),
+  const destinations: Draft[] = d.mirror
+    ? [d, { ...d, ...d.mirror, provider: "GitLab", mirror: undefined }]
+    : [d];
+  const current = destinations.find((t) => t.provider === provider) || d;
+  const account = accounts[d.provider];
+  const service = (p: string) => client(p, accounts[p].token);
+  const changeTarget = (p: string, repo: string, branch: string) =>
+    patch(p === d.provider ? { repo, branch } : { mirror: { repo, branch } });
+  const [filter, setFilter] = useState("");
+  const visible = d.items.filter((item) =>
+    item.path.toLowerCase().includes(filter.toLowerCase()),
   );
+  useEffect(() => {
+    if (!d.items.length) setFilter("");
+  }, [d.items.length]);
   const root = d.items[0]?.path.split("/")[0] + "/";
   const canStrip =
     d.items.length > 0 && d.items.every((i) => i.path.startsWith(root));
@@ -103,6 +145,10 @@ function App() {
     timer.current = window.setTimeout(() => say(""), 5200);
   }
   function open(name = "") {
+    if (name !== "File details") {
+      select(undefined);
+      view("");
+    }
     search("");
     highlight(0);
     toggle("");
@@ -174,6 +220,7 @@ function App() {
     }
   }
   async function add(items: Item[]) {
+    setFilter("");
     const valid = await filterItems(items);
     const map = new Map(d.items.map((i) => [i.path, i]));
     let replaced = 0;
@@ -190,28 +237,33 @@ function App() {
     open();
     (dir ? folder : file).current?.click();
   }
-  function connect() {
-    choose(d.provider);
+  function connect(p = d.provider, next = false) {
+    choose(p);
+    afterLogin(next);
     open("Connect account");
   }
-  function repository() {
-    if (!account) return connect();
+  function repository(p = d.provider) {
+    if (!accounts[p]) return connect(p, true);
+    choose(p);
+    setRepos([]);
     open("Select repository");
-    run("Loading repositories", async () => setRepos(await api.repos()));
+    run("Loading repositories", async () => setRepos(await service(p).repos()));
   }
-  function branch() {
-    if (!account) return connect();
-    if (!d.repo) return repository();
+  function branch(t = d) {
+    if (!accounts[t.provider] || !t.repo) return repository(t.provider);
+    choose(t.provider);
     open("Select branch");
     setBranches([]);
     run("Loading branches", async () =>
-      setBranches(await api.branches(d.repo)),
+      setBranches(await service(t.provider).branches(t.repo)),
     );
   }
   function prepare() {
     if (!d.items.length) return notify("Add files or a folder first.");
-    if (!account || !d.repo) return repository();
-    if (!d.branch) return branch();
+    for (const t of destinations) {
+      if (!accounts[t.provider] || !t.repo) return repository(t.provider);
+      if (!t.branch) return branch(t);
+    }
     if (!d.message.trim()) {
       open();
       message.current?.focus();
@@ -219,23 +271,53 @@ function App() {
     }
     open("Review push");
     compare(undefined);
-    run("Checking destination", async () => compare(await api.review(d)));
+    run("Checking files and destinations", async () => {
+      await inspect(d);
+      compare(
+        await Promise.all(
+          destinations.map((t) => service(t.provider).review(t)),
+        ),
+      );
+    });
   }
   function push() {
     if (!review) return;
     run("Pushing changes", async () => {
-      const url = await api.push(d, review.sha, review.existing);
-      log(
-        [
-          {
-            url,
-            title: d.message,
-            target: d.repo + " · " + d.branch,
-            date: new Date().toLocaleString(),
-          },
-          ...logs,
-        ].slice(0, 100),
+      const data = await contents(d.items, (done) =>
+        wait(`Preparing files · ${Math.floor((100 * done) / (total || 1))}%`),
       );
+      for (const [i, t] of destinations.entries()) {
+        wait(`Pushing to ${t.provider}`);
+        try {
+          const url = await service(t.provider).push(
+            t,
+            review[i].sha,
+            review[i].existing,
+            data,
+          );
+          log((old) =>
+            [
+              {
+                url,
+                title: t.message,
+                target: t.provider + " · " + t.repo + " · " + t.branch,
+                date: new Date().toLocaleString(),
+              },
+              ...old,
+            ].slice(0, 100),
+          );
+        } catch (e) {
+          compare(undefined);
+          if (i) update(t);
+          throw Error(
+            (i ? "GitHub succeeded. Only GitLab remains staged. " : "") +
+              t.provider +
+              ": " +
+              (e instanceof Error ? e.message : "Push failed") +
+              " Check the branch before retrying.",
+          );
+        }
+      }
       patch({ items: [], message: "" });
       open("Push successful");
     });
@@ -251,8 +333,8 @@ function App() {
   const commands: [string, string, string, () => void][] = [
     ["Add files", "git add", mod + " O", () => pick()],
     ["Add folder", "git add .", mod + " ⇧ O", () => pick(true)],
-    ["Select repository", "git remote", "", repository],
-    ["Switch branch", "git switch", "", branch],
+    ["Select repository", "git remote", "", () => repository()],
+    ["Switch branch", "git switch", "", () => branch()],
     [
       "Write commit message",
       "git commit -m",
@@ -325,7 +407,7 @@ function App() {
     return () => window.removeEventListener("keydown", key);
   });
   const menuButton = (s: string) => () => toggle(menu === s ? "" : s);
-  const Theme = theme === "Dark" ? Moon : theme === "System" ? Monitor : Sun;
+  const Theme = theme === "Dark" ? Moon : Sun;
   const searchBox = (
     <label className="search">
       <Search />
@@ -358,25 +440,27 @@ function App() {
       />
     </label>
   );
-  const history = (modal === "Push successful" ? logs.slice(0, 1) : logs).map(
-    (l) => (
-      <a
-        className="history"
-        key={l.url}
-        href={l.url}
-        target="_blank"
-        rel="noreferrer"
-      >
-        <span>
-          {l.title}
-          <small>
-            {l.target} · {l.date}
-          </small>
-        </span>
-        <ArrowUpRight />
-      </a>
-    ),
-  );
+  const history = (
+    modal === "Push successful" ? logs.slice(0, destinations.length) : logs
+  ).map((l) => (
+    <a
+      className="history"
+      key={l.url}
+      href={
+        /^https:\/\/(github\.com|gitlab\.com)\//.test(l.url) ? l.url : undefined
+      }
+      target="_blank"
+      rel="noreferrer"
+    >
+      <span>
+        {l.title}
+        <small>
+          {l.target} · {l.date}
+        </small>
+      </span>
+      <ArrowUpRight />
+    </a>
+  ));
   return (
     <div
       className="app"
@@ -398,7 +482,7 @@ function App() {
         <header>
           <nav>
             <div className="brand">
-              <img src="/lift.svg" alt="" />
+              <img src="./lift.svg" alt="" />
               GitLift
             </div>
             <div className="flex items-center gap-2 sm:gap-4">
@@ -443,10 +527,23 @@ function App() {
               <i />
               <button
                 className="black"
-                onClick={() => (account ? open("Account") : connect())}
+                onClick={() =>
+                  Object.keys(accounts).length ? open("Account") : connect()
+                }
               >
-                <Plug />
-                {account ? account.user : "Connect account"}
+                {Object.keys(accounts).length ? (
+                  <>
+                    <Link2 />
+                    {Object.keys(accounts).length === 2
+                      ? "Accounts"
+                      : Object.values(accounts)[0].user}
+                  </>
+                ) : (
+                  <>
+                    <UserRoundPlus />
+                    Connect account
+                  </>
+                )}
               </button>
             </div>
           </nav>
@@ -499,7 +596,7 @@ function App() {
               <div className="bar">
                 <h2>
                   <Files />
-                  Files <span className="count">{d.items.length}</span>
+                  Staged files <span className="count">{d.items.length}</span>
                 </h2>
                 <div className="popup">
                   <button className="outlineBtn" onClick={menuButton("add")}>
@@ -527,13 +624,29 @@ function App() {
                   <h3>
                     {drag ? "Drop to add files" : "Drop files or folders here"}
                   </h3>
-                  <p>
-                    or <button onClick={() => pick()}>browse files</button> or{" "}
-                    <button onClick={() => pick(true)}>select a folder</button>
-                  </p>
+                  <div className="browse">
+                    <button className="outlineBtn" onClick={() => pick()}>
+                      <FilePlus2 />
+                      Browse files
+                    </button>
+                    <button className="outlineBtn" onClick={() => pick(true)}>
+                      <FolderPlus />
+                      Add folder
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <>
+                  {(d.items.length > 6 || filter) && (
+                    <label className="search mx-5 mt-2">
+                      <Search />
+                      <input
+                        placeholder="Filter staged files…"
+                        value={filter}
+                        onChange={(e) => setFilter(e.target.value)}
+                      />
+                    </label>
+                  )}
                   {canStrip && (
                     <button
                       className="mx-4 mt-3 text-xs"
@@ -556,7 +669,7 @@ function App() {
                     </button>
                   )}
                   <div className="list">
-                    {d.items.slice(0, limit).map((item) => (
+                    {visible.slice(0, limit).map((item) => (
                       <div className="row" key={item.path}>
                         <button
                           onClick={async () => {
@@ -582,7 +695,10 @@ function App() {
                         </button>
                       </div>
                     ))}
-                    {d.items.length > limit && (
+                    {!visible.length && (
+                      <p className="p-4">No matching files</p>
+                    )}
+                    {visible.length > limit && (
                       <button onClick={() => more(limit + 150)}>
                         Load more
                       </button>
@@ -605,34 +721,99 @@ function App() {
                 </h2>
               </div>
               <div className="fields">
-                <label>
-                  Repository
-                  <button className="input" onClick={repository}>
-                    <BookMarked />
-                    <span>{d.repo || "Select repository"}</span>
-                    <ChevronDown />
-                  </button>
-                </label>
-                <label>
-                  Branch
-                  <button className="input" onClick={branch}>
-                    <GitBranch />
-                    <span>{d.branch || "Select branch"}</span>
-                    <ChevronDown />
-                  </button>
-                </label>
-                <label>
-                  Commit message
+                <div
+                  className="switch providers"
+                  role="group"
+                  aria-label="Push destination"
+                >
+                  {[...hosts, "Both"].map((p) => (
+                    <button
+                      key={p}
+                      aria-pressed={(d.mirror ? "Both" : d.provider) === p}
+                      className={
+                        (d.mirror ? "Both" : d.provider) === p ? "active" : ""
+                      }
+                      onClick={() => {
+                        const primary = p === "Both" ? "GitHub" : p;
+                        const target = destinations.find(
+                          (t) => t.provider === primary,
+                        );
+                        patch({
+                          provider: primary,
+                          repo: target?.repo || "",
+                          branch: target?.branch || "",
+                          mirror:
+                            p === "Both"
+                              ? d.mirror ||
+                                (d.provider === "GitLab"
+                                  ? { repo: d.repo, branch: d.branch }
+                                  : { repo: "", branch: "" })
+                              : undefined,
+                        });
+                      }}
+                    >
+                      <Mark name={p} />
+                      {p}
+                    </button>
+                  ))}
+                </div>
+                {destinations.map((t) => (
+                  <div key={t.provider} className="destination">
+                    <label>
+                      {d.mirror ? t.provider + " repository" : "Repository"}
+                      <button
+                        className={"input " + (t.repo ? "filled" : "")}
+                        onClick={() => repository(t.provider)}
+                      >
+                        <BookMarked />
+                        <span>{t.repo || "Select repository"}</span>
+                        <ChevronDown />
+                      </button>
+                    </label>
+                    <label>
+                      Branch
+                      <button
+                        className={"input " + (t.branch ? "filled" : "")}
+                        onClick={() => branch(t)}
+                      >
+                        <GitBranch />
+                        <span>{t.branch || "Select branch"}</span>
+                        <ChevronDown />
+                      </button>
+                    </label>
+                  </div>
+                ))}
+                <div>
+                  <div className="flex justify-between items-center">
+                    <label htmlFor="message">Commit message</label>
+                    {!!d.items.length && !d.message && (
+                      <button
+                        className="suggest"
+                        onClick={() =>
+                          patch({
+                            message:
+                              d.items.length === 1
+                                ? `Update ${d.items[0].path}`
+                                : `Update ${d.items.length} files`,
+                          })
+                        }
+                      >
+                        <WandSparkles />
+                        Suggest
+                      </button>
+                    )}
+                  </div>
                   <textarea
+                    id="message"
                     ref={message}
                     value={d.message}
                     onChange={(e) => patch({ message: e.target.value })}
                     placeholder="Describe your changes…"
                   />
-                </label>
+                </div>
                 <button className="primary push" onClick={prepare}>
                   <ArrowUp />
-                  Push changes<kbd>{mod} ↵</kbd>
+                  Review &amp; push<kbd>{mod} ↵</kbd>
                 </button>
               </div>
             </section>
@@ -685,9 +866,10 @@ function App() {
             run("Restoring", async () => {
               const data = await restore(f);
               if (confirm("Replace your current draft with the backup?")) {
+                setFilter("");
                 update(data);
                 choose(data.provider);
-                login(undefined);
+                login({});
                 notify("Draft restored. Reconnect before pushing.");
               }
             });
@@ -715,18 +897,37 @@ function App() {
               onSubmit={(e) => {
                 e.preventDefault();
                 run("Connecting", async () => {
+                  const clean = token.trim();
+                  if (
+                    !clean ||
+                    /\s/.test(clean) ||
+                    (provider === "GitLab"
+                      ? /^(gh\w_|github_pat_)/
+                      : /^glpat-/
+                    ).test(clean)
+                  )
+                    throw Error(
+                      "Check the token and provider before connecting.",
+                    );
+                  const api = client(provider, clean);
                   const user = await api.login();
-                  login({ provider, token: token.trim(), user });
+                  login((old) => ({
+                    ...old,
+                    [provider]: { provider, token: clean, user },
+                  }));
                   setRepos([]);
-                  if (provider !== d.provider)
+                  if (!d.mirror && provider !== d.provider)
                     patch({ provider, repo: "", branch: "" });
-                  open();
+                  if (follow) {
+                    open("Select repository");
+                    setRepos(await api.repos());
+                  } else open();
                   notify("Connected as " + user);
                 });
               }}
             >
               <div className="switch">
-                {["GitHub", "GitLab"].map((p) => (
+                {(follow ? [provider] : hosts).map((p) => (
                   <button
                     type="button"
                     key={p}
@@ -738,6 +939,7 @@ function App() {
                       warn("");
                     }}
                   >
+                    <Mark name={p} />
                     {p}
                   </button>
                 ))}
@@ -781,20 +983,36 @@ function App() {
           )}
           {modal === "Account" && (
             <>
-              <p>
-                {account?.provider} · {account?.user}
-              </p>
-              <button
-                className="outlineBtn"
-                onClick={() => {
-                  login(undefined);
-                  setRepos([]);
-                  open();
-                }}
-              >
-                <Unplug />
-                Disconnect
-              </button>
+              {hosts.map((p) => (
+                <div
+                  key={p}
+                  className="flex justify-between items-center gap-2"
+                >
+                  <span>
+                    <Mark name={p} /> {p} {accounts[p]?.user}
+                  </span>
+                  {accounts[p] ? (
+                    <button
+                      className="outlineBtn"
+                      onClick={() => {
+                        const next = { ...accounts };
+                        delete next[p];
+                        login(next);
+                        setRepos([]);
+                        setBranches([]);
+                        open();
+                      }}
+                    >
+                      <Unplug />
+                      Disconnect
+                    </button>
+                  ) : (
+                    <button className="outlineBtn" onClick={() => connect(p)}>
+                      Connect
+                    </button>
+                  )}
+                </div>
+              ))}
             </>
           )}
           {modal === "Select repository" && (
@@ -808,7 +1026,7 @@ function App() {
                       key={r.name}
                       disabled={!!busy}
                       onClick={() => {
-                        patch({ repo: r.name, branch: r.branch });
+                        changeTarget(provider, r.name, r.branch);
                         open();
                       }}
                     >
@@ -832,7 +1050,7 @@ function App() {
                   <button
                     key={b}
                     onClick={() => {
-                      patch({ branch: b });
+                      changeTarget(provider, current.repo, b);
                       open();
                     }}
                   >
@@ -843,7 +1061,7 @@ function App() {
                 {!busy && !branches.some(match) && (
                   <p>
                     No branches found. Empty repositories need a first commit on{" "}
-                    {d.provider}.
+                    {provider}.
                   </p>
                 )}
               </div>
@@ -872,22 +1090,35 @@ function App() {
           )}
           {modal === "Review push" && review && (
             <>
-              <p>
-                {d.provider} · {d.repo} / {d.branch}
-              </p>
               <strong>{d.message}</strong>
               <p>
-                {d.items.length} files · {bytes(total)} ·{" "}
-                {d.items.filter((i) => review.existing.has(i.path)).length}{" "}
-                existing files will be overwritten.
+                {d.items.length} files · {bytes(total)}
+                {d.mirror
+                  ? " · Two separate commits, GitHub first. A successful commit can’t be rolled back automatically."
+                  : ""}
               </p>
-              <div className="options">
-                {d.items.map((i) => (
-                  <p key={i.path}>
-                    {review.existing.has(i.path) ? "Replace" : "Add"} · {i.path}
+              {destinations.map((t, k) => (
+                <div key={t.provider}>
+                  <strong>
+                    {t.provider} · {t.repo} / {t.branch}
+                  </strong>
+                  <p>
+                    {
+                      d.items.filter((i) => review[k].existing.has(i.path))
+                        .length
+                    }{" "}
+                    existing files will be overwritten.
                   </p>
-                ))}
-              </div>
+                  <div className="options">
+                    {d.items.map((i) => (
+                      <p key={i.path}>
+                        {review[k].existing.has(i.path) ? "Replace" : "Add"} ·{" "}
+                        {i.path}
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              ))}
               <button className="primary" disabled={!!busy} onClick={push}>
                 <ArrowUp />
                 Confirm push
@@ -969,7 +1200,7 @@ function App() {
                   if (confirm("Erase draft and history and disconnect?")) {
                     update(empty);
                     log([]);
-                    login(undefined);
+                    login({});
                     open();
                   }
                 }}
@@ -990,8 +1221,9 @@ function App() {
               <strong>2. Choose a destination</strong>
               <p>
                 Connect with a token and select an initialized repository and
-                branch. Write a short summary, then choose Push changes to
-                review before sending.
+                branch. Write a short summary, then choose Review &amp; push to
+                review before sending. Select Both to send the same changes to
+                two destinations.
               </p>
               <strong>3. Check before pushing</strong>
               <p>

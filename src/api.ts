@@ -1,4 +1,4 @@
-import { contents, type Draft } from "./files";
+import { payload, type Draft } from "./files";
 export type Account = { provider: string; token: string; user: string };
 export type Repo = { name: string; branch: string };
 export function client(provider: string, token: string) {
@@ -13,11 +13,22 @@ export function client(provider: string, token: string) {
           Authorization: `Bearer ${token}`,
           ...(body ? { "Content-Type": "application/json" } : {}),
         },
-        body: body ? JSON.stringify(body) : undefined,
+        body: body ? payload(body) : undefined,
+        credentials: "omit",
+        cache: "no-store",
+        signal: AbortSignal.timeout(180000),
         referrerPolicy: "no-referrer",
         redirect: "error",
       },
     );
+    if (response.status === 401)
+      throw Error("Access token rejected. Check its expiry and provider.");
+    if (response.status === 413)
+      throw Error(
+        "Provider size limit reached. Try smaller commits or use Git LFS.",
+      );
+    if (response.status === 429)
+      throw Error("Provider rate limit reached. Wait before trying again.");
     const result = await response.json().catch(() => null);
     if (!response.ok || !result || result.errors)
       throw Error(
@@ -40,6 +51,11 @@ export function client(provider: string, token: string) {
     }
   }
   function base(name: string) {
+    if (
+      !name.includes("/") ||
+      name.split("/").some((p) => !p || p === "." || p === "..")
+    )
+      throw Error("Select a valid repository.");
     return hub
       ? "/repos/" + name.split("/").map(enc).join("/")
       : "/projects/" + enc(name) + "/repository";
@@ -61,13 +77,35 @@ export function client(provider: string, token: string) {
         throw Error("The repository is too large for a safe file comparison.");
       files = tree.tree;
     } else files = await list(path + "/tree?recursive=true&ref=" + enc(sha));
+    const modes = new Map<string, string>(
+      files.map((f: { path: string; mode: string }) => [f.path, f.mode]),
+    );
+    for (const { path } of d.items) {
+      const parts = path.split("/");
+      for (let i = 1; i <= parts.length; i++) {
+        const mode = modes.get(parts.slice(0, i).join("/"));
+        if (
+          mode &&
+          (i === parts.length
+            ? !["100644", "100755"].includes(mode)
+            : mode !== "040000")
+        )
+          throw Error(
+            `Unsafe file or folder conflict at ${path}. Choose a different path.`,
+          );
+      }
+    }
     const existing = new Set<string>(
       files.map((f: { path: string }) => f.path),
     );
     return { sha, existing };
   }
-  async function push(d: Draft, sha: string, existing: Set<string>) {
-    const data = await contents(d.items);
+  async function push(
+    d: Draft,
+    sha: string,
+    existing: Set<string>,
+    data: Blob[],
+  ) {
     if (hub) {
       const [headline, ...rest] = d.message.trim().split("\n");
       const result = await request("/graphql", {
@@ -92,6 +130,19 @@ export function client(provider: string, token: string) {
       });
       return result.data.createCommitOnBranch.commit.url;
     }
+    const revisions = new Map<string, string>();
+    for (const { path } of d.items) {
+      if (!existing.has(path)) continue;
+      const commits = await request(
+        base(d.repo) +
+          "/commits?per_page=1&ref_name=" +
+          enc(sha) +
+          "&path=" +
+          enc(path),
+      );
+      if (!commits[0]?.id) throw Error(`Cannot verify last commit for ${path}`);
+      revisions.set(path, commits[0].id);
+    }
     if ((await head(d)) !== sha)
       throw Error("Branch changed. Review your changes again.");
     const result = await request(base(d.repo) + "/commits", {
@@ -100,6 +151,7 @@ export function client(provider: string, token: string) {
       actions: d.items.map(({ path }, i) => ({
         action: existing.has(path) ? "update" : "create",
         file_path: path,
+        last_commit_id: revisions.get(path),
         encoding: "base64",
         content: data[i],
       })),

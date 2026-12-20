@@ -9,12 +9,12 @@
 }
 :root {
   font-family: "Inter Variable", sans-serif;
-  --bg: #f7f7f5;
+  --bg: #f8f8f6;
   --card: #fff;
   --ink: #20201f;
   --text: #494944;
-  --soft: #74746f;
-  --line: #e5e5e1;
+  --soft: #6e6e69;
+  --line: #e4e4df;
   --edge: #dadad6;
   --hover: #f4f4f1;
   --drop: #fcfcfa;
@@ -120,18 +120,18 @@ main {
   margin: auto;
 }
 nav {
-  height: 76px;
+  height: 72px;
 }
 .brand {
   display: flex;
   align-items: center;
   gap: 9px;
   font-weight: 760;
-  font-size: 24px;
+  font-size: 26px;
   letter-spacing: -1.2px;
 }
 .brand img {
-  width: 34px;
+  width: 37px;
 }
 .commands {
   color: var(--text);
@@ -178,18 +178,19 @@ nav .popup svg {
 .black:hover {
   background: color-mix(in srgb, var(--ink), var(--card) 14%);
 }
-.black svg {
-  transform: rotate(45deg);
+.black {
+  max-width: 44vw;
+  overflow: hidden;
 }
 .heading {
-  margin: clamp(36px, 6.5vh, 74px) 0 24px;
+  margin: clamp(30px, 5.8vh, 66px) 0 24px;
 }
 .heading button {
   font-size: 13px;
   color: var(--text);
 }
 h1 {
-  font-weight: 660;
+  font-weight: 690;
   font-size: 32px;
   line-height: 1.3;
   letter-spacing: -1.4px;
@@ -225,7 +226,7 @@ h1 {
 }
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(355px, 1fr);
+  grid-template-columns: minmax(0, 1.62fr) minmax(365px, 1fr);
   gap: 24px;
 }
 .card {
@@ -240,13 +241,13 @@ h1 {
   min-width: 0;
 }
 .card > .bar {
-  height: 76px;
+  height: 72px;
   border-bottom: 1px solid var(--line);
   padding: 0 25px;
 }
 h2 {
-  font-weight: 630;
-  font-size: 17px;
+  font-weight: 650;
+  font-size: 18px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -269,27 +270,32 @@ h2 svg {
   font-weight: 560;
 }
 .drop {
-  margin: 24px;
+  position: relative;
+  margin: 22px;
   flex: 1;
-  border: 1.5px dashed var(--dash);
+  border: 1.5px dashed #f4ab80;
   border-radius: 12px;
-  background: var(--drop);
+  overflow: hidden;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 0 5px 26px;
+  background: var(--drop);
+  min-height: 345px;
 }
 .drop.drag {
   border-color: var(--accent);
-  background: #fa53200b;
+  box-shadow: 0 0 0 4px #ff532019;
 }
 .drop img {
-  width: min(78%, 368px);
-  mix-blend-mode: multiply;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  top: -8%;
+  height: 108%;
   pointer-events: none;
-  mask-image: linear-gradient(to right, transparent, #000 7%);
-  margin-bottom: 10px;
+  z-index: -1;
 }
 html[data-theme="Dark"] .drop img {
   filter: invert(1) hue-rotate(180deg);
@@ -302,31 +308,63 @@ html[data-theme="Dark"] .drop img {
   }
 }
 h3 {
-  font-weight: 620;
-  font-size: 21px;
-  letter-spacing: -0.8px;
+  font-size: 22px;
+  font-weight: 660;
+  letter-spacing: -0.85px;
+  line-height: 1.3;
+  position: absolute;
+  top: 51%;
 }
-.drop p {
-  margin-top: 6px;
-  color: var(--soft);
-  font-size: 14px;
+.browse {
+  display: flex;
+  gap: 12px;
+  position: absolute;
+  top: calc(51% + 49px);
 }
-.drop button {
+.browse button {
+  padding: 10px 16px;
+  font-weight: 560;
+  box-shadow: 0 1px 3px #3b231011;
+}
+.destination {
+  display: contents;
+}
+.input.filled {
+  color: var(--ink);
+}
+.suggest {
   padding: 0;
+  font-size: 12px;
   color: var(--link);
-  font-weight: 550;
-  border-radius: 0;
 }
-.drop button:hover {
-  background: none;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.suggest svg {
+  width: 14px;
+}
+.providers button {
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 580;
+  padding: 7px 4px;
+  gap: 7px;
+}
+.providers .active {
+  color: var(--ink);
+  box-shadow:
+    0 1px 4px #28201019,
+    0 0 0 1px #70605011;
+}
+.switch svg {
+  height: 18px;
+  width: 18px;
+}
+.providers {
+  border: 1px solid var(--line);
 }
 .fields {
-  padding: 25px;
+  padding: 23px 24px 24px;
   display: flex;
   flex-direction: column;
-  gap: 21px;
+  gap: 18px;
   flex: 1;
 }
 label {
@@ -350,11 +388,11 @@ input:not([hidden]) {
   box-shadow: 0 1px 2px #2221;
   display: flex;
   align-items: center;
-  margin-top: 8px;
+  margin-top: 7px;
   text-align: left;
 }
 .input {
-  height: 45px;
+  height: 43px;
   color: var(--soft);
   gap: 10px;
 }
@@ -371,7 +409,7 @@ input:not([hidden]) {
 textarea {
   resize: vertical;
   display: block;
-  height: clamp(96px, 12vh, 132px);
+  height: clamp(80px, 10.8vh, 112px);
   min-height: 75px;
 }
 textarea::placeholder,
@@ -639,7 +677,7 @@ pre {
     padding: 6px;
   }
   .workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 18px;
   }
   .heading {
@@ -657,7 +695,7 @@ pre {
     font-size: 11px;
   }
   h1 {
-    font-size: 24px;
+    font-size: 26px;
     letter-spacing: -0.9px;
   }
   .heading button {
@@ -673,12 +711,10 @@ pre {
     padding: 6px 9px;
   }
   .drop {
-    min-height: 260px;
-    padding-bottom: 15px;
+    min-height: clamp(300px, 60vw, 380px);
   }
   .drop img {
-    width: min(85%, 285px);
-    margin-bottom: 3px;
+    width: 100%;
   }
   h3 {
     font-size: 18px;
@@ -697,8 +733,18 @@ pre {
   footer div {
     gap: 10px !important;
   }
-  .drop p {
-    font-size: 13px;
+  .browse {
+    gap: 7px;
+    top: calc(51% + 40px);
+  }
+  .browse button {
+    padding: 8px 10px;
+    font-size: 12px;
+    gap: 6px;
+  }
+  h2 {
+    font-size: 16px;
+    gap: 6px;
   }
   nav .popup aside {
     right: -40px;
@@ -717,5 +763,76 @@ pre {
   }
   .push kbd {
     display: none;
+  }
+}
+
+@media (max-width: 1000px) and (min-width: 741px) {
+  .browse button {
+    padding: 9px 10px;
+  }
+  .drop img {
+    object-fit: cover;
+    object-position: 53% center;
+  }
+  .drop {
+    margin: 15px;
+  }
+  h3 {
+    font-size: 20px;
+  }
+}
+@media (max-width: 470px) {
+  .drop img {
+    object-fit: cover;
+    object-position: 55% center;
+  }
+  .providers button {
+    gap: 5px;
+    font-size: 12px;
+  }
+  .switch svg {
+    width: 16px;
+  }
+  .left .outlineBtn {
+    font-size: 12px;
+  }
+  .brand {
+    flex: none;
+  }
+}
+@media (max-width: 360px) {
+  .commands,
+  .left .bar h2 svg {
+    display: none;
+  }
+  .browse button {
+    padding: 7px;
+  }
+  .fields {
+    padding: 12px;
+  }
+  footer button {
+    font-size: 10px;
+  }
+}
+@media (min-width: 741px) and (max-height: 800px) {
+  .heading {
+    margin: 29px 0 20px;
+  }
+  .card > .bar {
+    height: 65px;
+  }
+  .fields {
+    gap: 14px;
+    padding: 19px 22px;
+  }
+  .drop {
+    margin: 19px;
+  }
+  nav {
+    height: 66px;
+  }
+  footer {
+    margin-top: 12px;
   }
 }
