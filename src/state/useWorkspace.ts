@@ -65,6 +65,12 @@ export function useWorkspace() {
     [error, warn] = useState(""),
     [drag, hover] = useState(false),
     [note, say] = useState("");
+  const explorer=useRef({dirty:false,trash:0});
+  function canLeaveEditor(){
+    if(!explorer.current.dirty)return true;
+    notify('Stage your edits or go back to discard them first.');
+    return false;
+  }
   const checked=useRef(new WeakMap<Blob,string>());
   const [warning,flag]=useState<SecretWarning>();
   const [revision,refresh]=useState(0);
@@ -155,9 +161,10 @@ export function useWorkspace() {
       wait("");
     }
   }
-  async function add(items: Item[]) {
+  async function add(items: Item[], onStaged?: () => void) {
     setFilter("");
     const valid = await filterItems(items);
+    if(onStaged && valid.length !== items.length) throw Error('Private or ignored paths cannot be staged.');
     const map = new Map(d.items.map((i) => [i.path, i]));
     let replaced = 0;
     for (const i of valid) {
@@ -166,6 +173,7 @@ export function useWorkspace() {
     }
     const apply = () => {
       patch({ items: [...map.values()] });
+      onStaged?.();
       notify(
         `${valid.length} files added${replaced ? `, ${replaced} replaced` : ""}${items.length > valid.length ? `. Skipped ${items.length - valid.length} private or excluded entries.` : ""}`,
       );
@@ -189,6 +197,7 @@ export function useWorkspace() {
     open("Connect account");
   }
   function repository(p = d.provider) {
+    if(!canLeaveEditor())return;
     if (!accounts[p]) return connect(p, true);
     choose(p);
     setRepos([]);
@@ -196,6 +205,7 @@ export function useWorkspace() {
     run("Loading repositories", async () => setRepos(await service(p).repos()));
   }
   function branch(t = d) {
+    if(!canLeaveEditor())return;
     if (!accounts[t.provider] || !t.repo) return repository(t.provider);
     choose(t.provider);
     open("Select branch");
@@ -206,7 +216,15 @@ export function useWorkspace() {
   }
   const [snapshot,rememberStatus]=useState<{draft:Draft;revision:number;labels:Map<Item,string>}>();
   const statuses=snapshot?.draft===d&&snapshot.revision===revision?snapshot.labels:undefined;
-  function prepare(){checkFiles(false);}
+  function prepare(){
+    if(!canLeaveEditor())return;
+    if(explorer.current.trash && d.items.length){
+      confirmAction('Review staged files only',`${explorer.current.trash} files in Trash are not staged for deletion. They will stay in the repository, and Trash resets on refresh or push. To delete them, cancel and stage them from Trash first.`,()=>checkFiles(false));
+      return;
+    }
+    if(explorer.current.trash)return notify('Open Trash to stage deletions first.');
+    checkFiles(false);
+  }
   function checkFiles(statusOnly:boolean) {
     if (!d.items.length) return notify("Add files or a folder first.");
     for (const t of destinations) {
@@ -414,6 +432,7 @@ export function useWorkspace() {
   return {
     ...draft,
     ...auth,
+    explorer,canLeaveEditor,
     mod,
     themes,
     hosts,

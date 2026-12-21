@@ -14,6 +14,16 @@
 
 The repository browser shows the first destination. Select one initialized repository for branches, proposals, commit history, restore, and revert. Press `Ctrl/⌘ K` for commands or `?` for help.
 
+## Repository explorer
+
+This workspace adapts [GitLift](https://github.com/datakid/Gitlift) at `e750ad9b9a38e118afa89e687974d90bc8f37f7b`. No public deployment was made.
+
+- Click a text file to open CodeMirror. **Stage edited text** or Ctrl/⌘ S in the editor stages it. To rename, expand **Rename or move** before editing. Binary and oversized files are not text-editable.
+- Use breadcrumbs, folder filtering, checkboxes, and **Select all**. Select all includes matching entries beyond the first 150 rendered rows. Use the trash icon or press Delete with focus in the list. Folder actions enumerate descendants with up to four simultaneous directory reads. Protected, unsupported and staged paths are skipped.
+- **Trash** is temporary, in-memory path and revision metadata, not a backup. Restore individually, by filter, by selection or all at once. Only **Stage deletions** adds removals to Changes. Use × there to unstage. Refresh, branch/repository/account changes, pushing or closing the tab can clear Trash; unstaged deletions then have no effect. Session backups do not include Trash or unsaved editor text.
+- **Replace project** appears at the repository root with a single destination. Start with empty Changes and Trash. Select a local folder using a browser with directory selection. The outer folder is stripped. Confirm to stage eligible uploads; unmatched eligible remote files go to Trash. The uploaded `.gitignore` rules apply. Restore anything to keep, stage the remaining deletions, then review the complete diff. Case conflicts or files becoming directories may require separate commits. This is not exact disk mirroring. Review protected and ignored paths independently.
+- Drafts and push logs use the existing IndexedDB `gitlift-v1` record. Trash never writes to the provider. Large trees can take time or hit provider limits; browser file access, memory, storage quotas and provider commit limits still apply.
+
 ## Run locally
 
 Use Node.js 22.12+ and npm. No local Git checkout is required to use the running app.
@@ -23,7 +33,7 @@ npm ci
 npm run dev
 ```
 
-Run `npm test` for local tests and `npm run build` for type checking and a production build. Use `npm run preview` to inspect it. Deploy only `dist/` over HTTPS. The raw source page is a file viewer, not the built workspace.
+Run `npm test` for local tests and `npm run build` for type checking and a production build. Use `npm run preview` to inspect it. Deploy only `dist/` over HTTPS. The project’s static `index.html` preview uses local browser-only compilation in `preview/`, alternate dependency bundles and main-thread diff processing. **Download ZIP** in that preview exports the Vite sources with a direct `src/main.tsx` entry. Vite bypasses the preview loader. Use the normal Vite build for production performance and real accounts. Verify the Vitest suite, production build, mobile controls and a disposable repository round trip before relying on bulk operations.
 
 ## Account access
 

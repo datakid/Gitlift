@@ -48,6 +48,7 @@ export function Destination({ state }: { state: WorkspaceState }) {
                 aria-pressed={mode === p}
                 className={mode === p ? "active" : ""}
                 onClick={() => {
+                  if(!state.canLeaveEditor())return;
                   const multi = p === 'Both' || p === 'All 3';
                   const provider = multi ? 'GitHub' : p;
                   patch({provider, ...target(provider), mirror: multi ? {

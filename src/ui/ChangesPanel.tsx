@@ -156,11 +156,11 @@ export function ChangesPanel({ state }: { state: WorkspaceState }) {
                   </button>
                   <small>{bytes(item.file.size)}</small>
                   <button
-                    aria-label={"Remove " + item.path}
+                    aria-label={(item.remove?'Unstage deletion of ':'Remove ') + item.path}
                     onClick={() =>
                       confirmAction(
-                        "Remove file",
-                        `Remove ${item.path} from this draft only? Add it again to restore it.`,
+                        item.remove?'Unstage deletion':'Remove file',
+                        item.remove?`Keep ${item.path} in the repository?`:`Remove ${item.path} from this draft only? Add it again to restore it.`,
                         () =>
                           patch({ items: d.items.filter((i) => i !== item) }),
                       )

@@ -13,6 +13,7 @@
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="importmap">{"imports":{"react":"./preview/react.js","@codemirror/state":"./preview/state.js","@codemirror/view":"./preview/view.js"}}</script>
+    <script type="module" id="source-preview" src="./preview/start.js"></script>
   </body>
 </html>
