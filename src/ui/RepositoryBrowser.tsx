@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useDeferredValue,useEffect,useMemo,useRef,useState} from 'react';
 import {BookMarked,ChevronDown,ChevronRight,FilePlus2,FolderPlus,FolderSync,FolderUp,LayoutGrid,List,PencilLine,Plus,RefreshCw,Search,Trash2,Upload,X} from 'lucide-react';
 import {allowed} from '../core/path';
 import {drop,put,shift} from '../core/changes';
@@ -8,7 +8,7 @@ import {arrange,collect,deletions,directory,group,keyOf,listing,nameOf,occupied,
 import type {Item} from '../core/draft';
 import type {Entry} from '../providers/types';
 import {idle,type WorkspaceState} from '../state/useWorkspace';
-import {FileList} from './FileList';
+import {FileList,type Landing} from './FileList';
 import {Glyph,Mark} from './Icon';
 import {Steps} from './Steps';
 import {Viewer,type Opened} from './Viewer';
@@ -63,7 +63,10 @@ function Explorer({state:s}:Props){
   const [sort,order]=useState<Sort>({by:'name',down:false});
   const [view,display]=useState(()=>{try{return localStorage.getItem('lift-view')==='grid'?'grid':'list';}catch{return 'list';}});
   const project=useRef<HTMLInputElement>(null);
-  const rows=useMemo(()=>dirs?arrange(query.trim()?search(dirs,items,query):listing(dir,dirs.get(dir)||[],items),sort):[],[dirs,dir,items,query,sort]);
+  const held=useRef<Row[]>([]);
+  const walked=useRef(false);
+  const seek=useDeferredValue(query);
+  const rows=useMemo(()=>dirs?arrange(seek.trim()?search(dirs,items,seek):listing(dir,dirs.get(dir)||[],items),sort):[],[dirs,dir,items,seek,sort]);
   const picked=rows.filter(row=>selection.has(row.path)&&row.status!=='Deleted');
   const lookup=(path:string)=>tree.current.get(parentOf(path))?.find(entry=>entry.path===path);
   const close=()=>{show(undefined);edit(false);};
@@ -89,6 +92,16 @@ function Explorer({state:s}:Props){
     return ()=>{active=false;};
   },[provider,repo,branch,revision]);
   useEffect(()=>{
+    if(page!=='Files')return;
+    const jump=(e:KeyboardEvent)=>{
+      if(e.key!=='/'||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]')||(e.target as Element).closest?.('input,textarea,[contenteditable=true]'))return;
+      const input=document.querySelector<HTMLInputElement>('.explorer .search input');
+      if(input){e.preventDefault();input.focus();input.select();}
+    };
+    window.addEventListener('keydown',jump);
+    return ()=>window.removeEventListener('keydown',jump);
+  },[page]);
+  useEffect(()=>{
     if(!dirty)return;
     const leave=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true;};
     window.addEventListener('beforeunload',leave);
@@ -106,6 +119,7 @@ function Explorer({state:s}:Props){
   }
   function visit(path:string){
     const entry=lookup(path);
+    walked.current=true;
     const go=()=>{enter(path);reset();};
     if(whole||!entry||tree.current.has(path))go();
     else void run('Opening '+nameOf(path),async()=>{await read(entry);go();});
@@ -175,6 +189,47 @@ function Explorer({state:s}:Props){
       });
     }}});
   }
+  function moveInto(targets:Row[],to:string){
+    const moving=targets.filter(t=>parentOf(t.path)!==to&&!within(to,t.path)&&!targets.some(other=>other!==t&&other.folder&&within(t.path,other.path)));
+    if(!moving.length)return;
+    void run('Moving '+(moving.length>1?count(moving.length,'item'):moving[0].name),async()=>{
+      const pairs:[string,string][]=[];
+      for(const target of moving){
+        const {paths,left}=target.folder?await inside([target]):{paths:[target.path],left:0};
+        if(!paths.length||left)throw Error(`${target.name} has protected files, so it cannot be moved here.`);
+        const base=parentOf(target.path);
+        for(const from of paths)pairs.push([from,(to?to+'/':'')+from.slice(base?base.length+1:0)]);
+      }
+      if(pairs.length>200)throw Error('Move up to 200 files at a time.');
+      if(new Set(pairs.map(([,path])=>keyOf(path))).size<pairs.length)throw Error('Two of these files share a name. Move them one at a time.');
+      for(const [from,path] of pairs)if(items.find(i=>i.path===from)?.from!==path)verify(path);
+      const blobs:Blob[]=[];
+      await pool(pairs,4,async([from],i)=>{blobs[i]=await load(from);});
+      const next=pairs.reduce((list,[from,path],i)=>shift(list,from,path,blobs[i],lookup(from)?.sha),items);
+      stage(next,`Moved ${moving.length>1?count(moving.length,'item'):moving[0].name} to ${to||'the top level'}`);
+      choose(new Set());
+    });
+  }
+  const into=(path:string):Landing=>({
+    onDragOver:e=>{
+      if(!held.current.some(row=>parentOf(row.path)!==path&&!within(path,row.path)))return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect='move';
+      e.currentTarget.setAttribute('data-over','');
+    },
+    onDragLeave:e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))e.currentTarget.removeAttribute('data-over');},
+    onDrop:e=>{
+      e.currentTarget.removeAttribute('data-over');
+      if(!held.current.length)return;
+      e.preventDefault();
+      const targets=held.current;
+      held.current=[];
+      moveInto(targets,path);
+    },
+  });
+  function peek({folder,item,entry,locked}:Row){
+    if(!folder&&!item&&!locked&&entry?.size!==undefined&&entry.size<=262144)void api.readBlob(repo,entry.sha).catch(()=>undefined);
+  }
   function create(folder:boolean){
     toggle('');
     prompt(folder?'New folder':'New file',{text:folder?'Git keeps a folder once it has a file in it, so add one after this.':`It will be created in ${dir||'the top level'}.`,field:{label:'Name',value:''},main:{label:'Create',action:value=>{
@@ -232,8 +287,8 @@ function Explorer({state:s}:Props){
         </div>
       </div>:<div className="bar">
         <div className="crumbs">
-          <button title="Top level" onClick={()=>visit('')} aria-current={dir?undefined:'page'}>{nameOf(repo)}</button>
-          {trailOf.map(({name,path})=><span key={path}><ChevronRight/><button aria-current={path===dir?'page':undefined} onClick={()=>visit(path)}>{name}</button></span>)}
+          <button title="Top level" {...into('')} onClick={()=>visit('')} aria-current={dir?undefined:'page'}>{nameOf(repo)}</button>
+          {trailOf.map(({name,path})=><span key={path}><ChevronRight/><button {...into(path)} aria-current={path===dir?'page':undefined} onClick={()=>visit(path)}>{name}</button></span>)}
         </div>
         <div className="barEnd">
           <button aria-label="Refresh" title="Refresh" onClick={()=>refresh(n=>n+1)}><RefreshCw/></button>
@@ -252,12 +307,12 @@ function Explorer({state:s}:Props){
           </div>
         </div>
       </div>}
-      <label className="search"><Search/><input type="search" value={query} aria-label="Find files" placeholder={whole?'Find a file in any folder':'Find in opened folders'} onChange={e=>{type(e.target.value);choose(new Set());}}/></label>
+      <label className="search"><Search/><input type="search" value={query} aria-label="Find files" placeholder={whole?'Find a file in any folder':'Find in opened folders'} onChange={e=>{type(e.target.value);if(selection.size)choose(new Set());}}/><kbd>/</kbd></label>
       <input ref={project} type="file" multiple hidden {...{webkitdirectory:''}} onChange={e=>{const files=Array.from(e.target.files||[]);e.target.value='';swap(files);}}/>
       {error?<div className="blank"><h3>Could not open this repository</h3><p>{error}</p><button className="outlineBtn" onClick={()=>refresh(n=>n+1)}><RefreshCw/>Try again</button></div>
       :!dirs?<div className="loading" role="status" aria-label="Opening repository">{[62,40,74,51,33].map(width=><i key={width} style={{width:width+'%'}}/>)}</div>
-      :!rows.length?<div className="blank"><Glyph path="" folder big/><h3>{query.trim()?'No files match':dir?'This folder is empty':'This repository is empty'}</h3><p>{query.trim()?'Try part of a file or folder name.':'Drop files here, or use New and Upload above.'}</p></div>
-      :<FileList key={dir+view} rows={rows} view={view} flat={!!query.trim()} selection={selection} sort={sort} choose={choose} order={order} open={open} rename={rename} remove={remove}
+      :!rows.length?<div className="blank"><Glyph path="" folder big/><h3>{seek.trim()?'No files match':dir?'This folder is empty':'This repository is empty'}</h3><p>{seek.trim()?'Try part of a file or folder name.':'Drop files here, or use New and Upload above.'}</p></div>
+      :<FileList key={dir+view} rows={rows} view={view} flat={!!seek.trim()} focus={walked.current} up={()=>{if(dir)visit(parentOf(dir));}} peek={peek} hold={list=>{held.current=list;}} into={into} selection={selection} sort={sort} choose={choose} order={order} open={open} rename={rename} remove={remove}
         undo={row=>stage(items.filter(i=>i!==row.item),`Undid changes to ${row.name}`)}
         fetch={row=>void run('Downloading '+row.name,async()=>saveFile(await load(row.path),row.name))}/>}
     </section>}

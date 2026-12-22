@@ -16,6 +16,8 @@
 
 ## File manager
 
+- **Move and pick.** Drag files or folders onto a folder or breadcrumb to move them. Ctrl/⌘-click or Shift-click a row to pick it. Keys: arrows move, `X` picks, `Backspace` goes up, `/` searches, `Esc` clears.
+- Resting the pointer on a file up to 256 KB loads it early so it opens faster. This uses one provider API request per new file.
 - **Save change** or Ctrl/⌘ S in the editor adds the edit to your changes. Nothing reaches the host until you commit. Binary files and text over 1 MiB can be downloaded and replaced.
 - **Before you commit** lists every action as a step. Click a step to go back or forward, or use Ctrl/⌘ Z and Ctrl/⌘ ⇧ Z. It keeps 80 steps. Steps clear after a push or reload; pending changes survive a reload.
 - Deleted files stay in the list, struck through, with an undo button. Deleting or moving a folder applies to the files inside it. Protected files are kept.
@@ -32,7 +34,7 @@ npm ci
 npm run dev
 ```
 
-Run `npm test` for local tests and `npm run build` for type checking and a production build. Use `npm run preview` to inspect it. Deploy only `dist/` over HTTPS. The project’s static `index.html` preview uses local browser-only compilation in `preview/`, alternate dependency bundles and main-thread diff processing. **Download ZIP** in that preview exports the Vite sources with a direct `src/main.tsx` entry. Vite bypasses the preview loader. Use the normal Vite build for production performance and real accounts. Verify the Vitest suite, production build, mobile controls and a disposable repository round trip before relying on bulk operations.
+Run `npm test` for local tests and `npm run build` for type checking and a production build. Use `npm run preview` to inspect it. Deploy only `dist/` over HTTPS. The project’s static `index.html` preview uses local browser-only compilation in `preview/`, alternate dependency bundles and main-thread diff processing. **Download ZIP** in that preview exports the Vite sources with a direct `src/main.tsx` entry. Compiled preview modules are kept in the IndexedDB `gitlift-build` record, so repeat visits skip compilation. Vite bypasses the preview loader. Use the normal Vite build for production performance and real accounts. Verify the Vitest suite, production build, mobile controls and a disposable repository round trip before relying on bulk operations.
 
 ## Account access
 

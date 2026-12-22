@@ -1,4 +1,3 @@
-import {transform} from './compiler.js';
 import * as React from 'react';
 import * as client from './dom.js';
 import * as icons from './icons.js';
@@ -25,11 +24,20 @@ function requireModule(path,parent='src/main'){
 async function start(){
   const styles=['preview/base.css','preview/utilities.css','src/index.css','src/ui/remote.css'];
   const pending=Promise.all(styles.map(async file=>(await read(file)).text()));
+  const built=await idb.get('gitlift-build').catch(()=>undefined)||{};
+  const fresh={};
+  let compiler,changed=false;
   const codes=await Promise.all(source.map(async file=>{
     const input=(await (await read(file)).text()).replaceAll('import.meta.env','({})').replaceAll('import.meta.url','location.href').replace("typeof Worker==='undefined'",'true');
+    if(built[file]?.[0]===input){fresh[file]=built[file];return built[file][1];}
+    changed=true;
+    const {transform}=await (compiler??=import('./compiler.js'));
     const {code}=transform(input,{transforms:['typescript',...(file.endsWith('tsx')?['jsx']:[]),'imports'],production:true,filePath:file});
-    return `window.gitliftModules[${JSON.stringify(file.replace(/\.tsx?$/,''))}]=function(module,exports,require,React){${code}\n};`;
+    const output=`window.gitliftModules[${JSON.stringify(file.replace(/\.tsx?$/,''))}]=function(module,exports,require,React){${code}\n};`;
+    fresh[file]=[input,output];
+    return output;
   }));
+  if(changed)void idb.set('gitlift-build',fresh).catch(()=>undefined);
   const style=document.createElement('style');
   style.textContent=(await pending).join('\n').replace('@import "tailwindcss";','').replaceAll('./fonts/','./src/fonts/');
   document.head.append(style);
@@ -50,6 +58,8 @@ async function start(){
     module.exports={__esModule:true,default:props=>React.createElement(Loaded,props)};
   };
   requireModule('./main');
+  const warm=()=>['./state.js','./view.js','./commands.js','./merge.js'].forEach(path=>void import(path).catch(()=>undefined));
+  if(window.requestIdleCallback)requestIdleCallback(warm,{timeout:3000});else setTimeout(warm,1200);
 }
 start().catch(e=>{console.error(e);document.getElementById('root').textContent='Could not start GitLift: '+e.message;});
 

@@ -4,13 +4,26 @@ import {text} from '../core/diff';
 const memory=new Map<string,Blob>();
 const store='gitlift-text-cache';
 type Cache=[string,Blob][];
-export async function read(provider:string,repo:string,sha:string,load:()=>Promise<{content:string;size:number;encoding:string}>){
+type Load=()=>Promise<{content:string;size:number;encoding:string}>;
+const pending=new Map<string,Promise<Blob>>();
+function remember(key:string,file:Blob){
+  memory.set(key,file);
+  if(memory.size>64) memory.delete([...memory.keys()][0]);
+}
+export async function read(provider:string,repo:string,sha:string,load:Load){
   const key=JSON.stringify([provider,repo,sha]);
   const hit=memory.get(key);
   if(hit) return hit;
+  const active=pending.get(key);
+  if(active) return active;
+  const job=retrieve(key,sha,load).finally(()=>pending.delete(key));
+  pending.set(key,job);
+  return job;
+}
+async function retrieve(key:string,sha:string,load:Load){
   const cached=await get<Cache>(store).catch(()=>undefined);
   const previous=cached?.find(([id])=>id===key)?.[1];
-  if(previous && await hash(previous)===sha) return previous;
+  if(previous && await hash(previous)===sha) {remember(key,previous);return previous;}
   const row=await load();
   if(row.encoding!=='base64'||row.size>26214400||row.content.length>37000000) throw Error('File unavailable or over 25 MB. Open it on the provider.');
   const raw=atob(row.content);
@@ -18,10 +31,7 @@ export async function read(provider:string,repo:string,sha:string,load:()=>Promi
   for(let i=0;i<raw.length;i++)data[i]=raw.charCodeAt(i);
   const file=new Blob([data]);
   if(file.size!==row.size || await hash(file)!==sha) throw Error('File verification failed. Refresh the repository.');
-  if(file.size<=524288) {
-    memory.set(key,file);
-    if(memory.size>32) memory.delete([...memory.keys()][0]);
-  }
+  if(file.size<=524288) remember(key,file);
   if(file.size<=65536) try {
     await text(file);
     await update<Cache>(store,old=>[[key,file] as [string,Blob],...(old||[]).filter(([id])=>id!==key)].slice(0,32));

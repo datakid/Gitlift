@@ -18,8 +18,9 @@ const toRow=(entry:Entry):Row=>{
 };
 export const sizeOf=({item,entry,status}:Row)=>item&&status!=='Deleted'?item.file.size:entry?.size;
 export type Sort={by:'name'|'size';down:boolean};
+const collator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
 export function arrange(rows:Row[],{by,down}:Sort){
-  const names=(a:Row,b:Row)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'});
+  const names=(a:Row,b:Row)=>collator.compare(a.name,b.name);
   return [...rows].sort((a,b)=>Number(b.folder)-Number(a.folder)||(down?-1:1)*(by==='size'?(sizeOf(a)||0)-(sizeOf(b)||0):names(a,b))||names(a,b));
 }
 

@@ -3,9 +3,10 @@ import { kindOf } from "../core/kind";
 export function Glyph({ path, folder, big }: { path: string; folder?: boolean; big?: boolean }) {
   if (folder)
     return (
-      <svg className="glyph" viewBox="0 0 40 40" aria-hidden="true">
+      <svg className="glyph folder" viewBox="0 0 40 40" aria-hidden="true">
         <path fill="var(--folder-back)" d="M3 10a3 3 0 0 1 3-3h9.2a3 3 0 0 1 2.2 1l2.5 2.8H34a3 3 0 0 1 3 3V30a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" />
-        <path fill="var(--folder)" d="M3 17.5a3 3 0 0 1 3-3h28a3 3 0 0 1 3 3V31a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" />
+        <rect className="peek" x="9" y="12.5" width="22" height="16" rx="2" fill="var(--paper)" />
+        <path className="flap" fill="var(--folder)" d="M3 17.5a3 3 0 0 1 3-3h28a3 3 0 0 1 3 3V31a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" />
       </svg>
     );
   const { color, ext } = kindOf(path);
@@ -25,7 +26,8 @@ export function Glyph({ path, folder, big }: { path: string; folder?: boolean; b
   );
 }
 export const logo =
-  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+CiAgPHN0eWxlPkBtZWRpYShwcmVmZXJzLWNvbG9yLXNjaGVtZTpkYXJrKXsuYmd7ZmlsbDojZTJlOGYwfS5saW5le3N0cm9rZTojMGYxNzJhfS50aXB7ZmlsbDojMDU5NjY5fX08L3N0eWxlPgogIDxyZWN0IGNsYXNzPSJiZyIgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iOCIgZmlsbD0iIzBmMTcyYSIvPgogIDxnIGNsYXNzPSJsaW5lIiBmaWxsPSJub25lIiBzdHJva2U9IiNmOGZhZmMiIHN0cm9rZS13aWR0aD0iMy4yIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHBhdGggZD0iTTExIDIwVjYuM001LjggMTEuNSAxMSA2LjNsNS4yIDUuMk0xMSAyMGMyLjUtNSAxMi0xLjIgMTItMTAiLz4KICAgIDxjaXJjbGUgY3g9IjExIiBjeT0iMjMuNCIgcj0iMy4zIi8+CiAgPC9nPgogIDxjaXJjbGUgY2xhc3M9InRpcCIgY3g9IjIzIiBjeT0iOS43IiByPSIzLjgiIGZpbGw9IiMzNGQzOTkiLz4KPC9zdmc+Cg==";
+  "data:image/svg+xml," +
+  encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2743e3"/><g fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20V6.3M5.8 11.5 11 6.3l5.2 5.2M11 20c2.5-5 12-1.2 12-10"/><circle cx="11" cy="23.4" r="3.3"/></g><circle cx="23" cy="9.7" r="3.8" fill="#ffb52e"/></svg>');
 export function Mark({ name }: { name: string }) {
   if(name==='Codeberg')return <Mountain/>;
   if (name === "Both" || name === "All 3") return <Layers />;

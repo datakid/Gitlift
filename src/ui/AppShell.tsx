@@ -39,6 +39,7 @@ export function AppShell({ state }: { state: WorkspaceState }) {
       <div
         className="app"
         onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
           e.preventDefault();
           if (!modal && !busy) hover(true);
         }}
@@ -46,6 +47,7 @@ export function AppShell({ state }: { state: WorkspaceState }) {
           if (!e.relatedTarget) hover(false);
         }}
         onDrop={(e) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
           e.preventDefault();
           hover(false);
           if (!modal && state.canLeaveEditor())
