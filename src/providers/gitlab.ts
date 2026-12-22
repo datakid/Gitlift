@@ -49,8 +49,14 @@ export function gitlab(token: string): GitProvider {
       );
       return rows.map((e) => ({ path: e.path, mode: e.mode, sha: e.id }));
     },
+    async all(repo, ref) {
+      const rows = await list<{ path: string; mode: string; id: string }>(
+        base(repo) + "/tree?recursive=true&ref=" + enc(ref),
+        100,
+      );
+      return rows.map((e) => ({ path: e.path, mode: e.mode, sha: e.id }));
+    },
     review(d) {
-
       return review(api, d, (_, commit) => commit);
     },
     async revertCommit(repo,branch,sha,expected){
@@ -62,7 +68,7 @@ export function gitlab(token: string): GitProvider {
       if(!result.web_url)throw Error('Undo not confirmed. Check history before retrying.');
       return result.web_url;
     },
-    async commit(repo, branch, c, existing) {
+    async commit(repo, branch, c, existing, progress) {
       checkChanges(c, existing);
       const url = base(repo) + "/commits";
       const revisions = new Map<string, string>();
@@ -79,10 +85,14 @@ export function gitlab(token: string): GitProvider {
               enc(c.expectedHead || "") +
               "&path=" +
               enc(path),
+            undefined,
+            { patient: progress },
           );
           if (!rows[0]?.id)
             throw Error(`Cannot verify last commit for ${path}. Review again.`);
           revisions.set(path, rows[0].id);
+          if (revisions.size % 25 === 0)
+            progress?.(`checked ${revisions.size} of ${queue.length} files`);
         }
       }
       await Promise.all(

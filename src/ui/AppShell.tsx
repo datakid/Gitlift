@@ -1,6 +1,5 @@
-import {lazy,Suspense} from 'react';
 import { LoaderCircle, X } from "lucide-react";
-import { allowed } from "../core/validate";
+import type { Item } from "../core/draft";
 import { dropped } from "./files";
 import { Header } from "./Header";
 import { Workspace } from "./Workspace";
@@ -13,7 +12,6 @@ import { Session } from "./Session";
 import { Toasts } from "./Toasts";
 
 import type { WorkspaceState } from "../state/useWorkspace";
-const Editor=lazy(()=>import('./Editor'));
 export function AppShell({ state }: { state: WorkspaceState }) {
   const {
     modal,
@@ -26,14 +24,15 @@ export function AppShell({ state }: { state: WorkspaceState }) {
     folder,
     dialog,
     open,
-    selected,
-    path,
-    rename,
-    preview,
-    d,
-    patch,
     error,
   } = state;
+  const place = (items: Item[]) => {
+    const { folder: dir, base } = state.explorer.current;
+    return items.map((i) => {
+      const path = dir ? dir + "/" + i.path : i.path;
+      return { ...i, path, base: base(path) };
+    });
+  };
 
   return (
     <>
@@ -49,13 +48,13 @@ export function AppShell({ state }: { state: WorkspaceState }) {
         onDrop={(e) => {
           e.preventDefault();
           hover(false);
-          if (!modal)
+          if (!modal && state.canLeaveEditor())
             run("Reading files", async () =>
-              add(await dropped(e.dataTransfer)),
+              add(place(await dropped(e.dataTransfer))),
             );
         }}
       >
-        <div inert={!ready || !!busy}>
+        <div className="frame" inert={!ready || !!busy}>
           <Header state={state} />
           <Workspace state={state} />{" "}
         </div>
@@ -72,7 +71,7 @@ export function AppShell({ state }: { state: WorkspaceState }) {
                 path: f.webkitRelativePath || f.name,
                 file: f,
               }));
-              run("Checking files", () => add(incoming));
+              run("Checking files", () => add(place(incoming)));
               e.target.value = "";
             }}
           />
@@ -104,38 +103,6 @@ export function AppShell({ state }: { state: WorkspaceState }) {
             <HistoryDialog state={state} />
             <ConfirmDialog state={state} />
             <Session state={state} />{" "}
-            {modal === "File details" && selected && (
-              <>
-                <label>
-                  Repository path
-                  <input
-                    value={path}
-                    onChange={(e) => rename(e.target.value)}
-                  />
-                </label>
-                <Suspense fallback={<pre>{preview}</pre>}><Editor file={selected.file} save={file=>{
-                  if(!allowed(path)||d.items.some(i=>i!==selected&&i.path===path))return state.warn('Choose a unique safe path.');
-                  patch({items:d.items.map(i=>i===selected?{...i,path,file}:i)});open();
-                }}/></Suspense>
-                <button
-                  className="primary"
-                  disabled={
-                    !allowed(path) ||
-                    d.items.some((i) => i !== selected && i.path === path)
-                  }
-                  onClick={() => {
-                    patch({
-                      items: d.items.map((i) =>
-                        i === selected ? { ...i, path } : i,
-                      ),
-                    });
-                    open();
-                  }}
-                >
-                  Save path only
-                </button>
-              </>
-            )}
             {busy && (
               <p>
                 <LoaderCircle className="animate-spin" /> {busy}…

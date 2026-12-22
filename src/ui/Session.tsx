@@ -43,6 +43,8 @@ export function Session({ state }: { state: WorkspaceState }) {
                   setRepos([]);
                   setBranches([]);
                   setFilter("");
+                  state.explorer.current.close();
+                  state.forget();
                   update(data);
                   choose(data.provider);
                   login({});
@@ -72,6 +74,7 @@ export function Session({ state }: { state: WorkspaceState }) {
                   setRepos([]);
                   setBranches([]);
                   void import('../providers/blob').then(m=>m.resetCache()).catch(()=>notify('Cache could not be cleared. Check browser storage.'));
+                  state.forget();
                   update(empty);
                   log([]);
                   login({});
@@ -86,18 +89,18 @@ export function Session({ state }: { state: WorkspaceState }) {
       )}
       {modal === "Help & privacy" && (
         <>
-          <strong>1. Add your files</strong>
+          <strong>Open a repository</strong>
           <p>
-            Drop files or folders. Folder names are kept. Click a file to edit
-            its destination path. Matching paths replace earlier entries.
+            Connect with a token, then pick a repository and branch. Click
+            folders to go in and files to read, edit or preview them.
           </p>
-          <strong>2. Choose a destination</strong>
+          <strong>Change it now, or together later</strong>
           <p>
-            Connect with a token and select a repository and branch. Write a
-            short summary, then choose Review &amp; push to review before
-            sending. Select Both for GitHub and GitLab, or All 3 to include Codeberg.
+            Edits, renames and deletions can be committed right away. Or add
+            them to Changes with your uploads and send everything as one commit.
+            Uploads land in the folder you are looking at.
           </p>
-          <strong>3. Check before pushing</strong>
+          <strong>What leaves this browser</strong>
           <p>
             No app server or analytics. Drafts stay in this browser. Only your
             selected provider receives API requests. Files are sent after

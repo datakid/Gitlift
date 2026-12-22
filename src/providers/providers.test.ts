@@ -92,6 +92,7 @@ it("walks only relevant trees once and never requests a recursive listing", asyn
     sha: "abc",
     existing: new Set(["src/a"]),
     blobs: new Map([["src/a", "f"]]),
+    modes: new Map([["src/a", "100644"]]),
   });
   expect(paths.map((p) => p.split("/").pop())).toEqual([
     "main",
@@ -184,13 +185,38 @@ it.each(["GitLab", "GitHub"])(
     );
   },
 );
-it("rejects a multi-file GitHub bootstrap before sending any file", async () => {
-  vi.stubGlobal("fetch", async (url: string) =>
-    url.includes("/branches?") ? json([]) : json({}, 409),
-  );
-  await expect(getProvider("GitHub", "").review(draft)).rejects.toThrow(
-    "one file",
-  );
+it("fills an empty GitHub repository with one starter commit and one full commit", async () => {
+  const writes: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "GET")
+      return url.includes("/branches?") ? json([]) : json({}, 409);
+    writes.push(init.method + " " + new URL(url).pathname);
+    return url.endsWith("/graphql")
+      ? json({ data: { createCommitOnBranch: { commit: { url: "ok", oid: "done" } } } })
+      : json({ commit: { sha: "first", html_url: "ok" } });
+  });
+  const api = getProvider("GitHub", "");
+  expect((await api.review(draft)).sha).toBeNull();
+  const upserts = ["app.js", "README.md"].map((path) => ({ path, base64: new Blob(["Yg=="]) }));
+  const result = await api.commit(repo, branch, { ...changes, expectedHead: null, upserts }, new Set());
+  expect(result.sha).toBe("done");
+  expect(writes).toEqual(["PUT /repos/team/demo/contents/README.md", "POST /graphql"]);
+});
+it("sends very large GitHub commits in chunks but moves the branch once", async () => {
+  const writes: string[] = [];
+  const sizes: number[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "GET")
+      return json({ commit: { sha: "abc" }, tree: { sha: "base" } });
+    const name = new URL(url).pathname.split("/git/")[1];
+    writes.push(init.method + " " + name);
+    if (name === "trees") sizes.push(JSON.parse(await (init.body as Blob).text()).tree.length);
+    return json({ sha: name, html_url: "ok" });
+  });
+  const upserts = Array.from({ length: 1000 }, (_, i) => ({ path: "f" + i, base64: new Blob(["Yg=="]), file: new Blob(["b"]) }));
+  await getProvider("GitHub", "").commit(repo, branch, { ...changes, upserts }, new Set());
+  expect(sizes).toEqual([200, 200, 200, 200, 200]);
+  expect(writes.slice(-2)).toEqual(["POST commits", "PATCH refs/heads/main"]);
 });
 it("uses the original commit for every GitLab subtree and encodes paths", async () => {
   const paths: string[] = [];

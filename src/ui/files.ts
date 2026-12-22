@@ -1,6 +1,7 @@
 import type { Item, Draft } from "../core/draft";
 import { allowed } from "../core/validate";
 import { contents, payload } from "../core/encode";
+import { pool } from "../core/pool";
 export async function dropped(data: DataTransfer) {
   const fallback = Array.from(data.files, (f) => ({ path: f.name, file: f }));
   const entries = Array.from(data.items, (i) => i.webkitGetAsEntry?.()).filter(
@@ -8,7 +9,8 @@ export async function dropped(data: DataTransfer) {
   ) as FileSystemEntry[];
   if (!entries.length) return fallback;
   const items: Item[] = [];
-  async function visit(e: FileSystemEntry, prefix: string) {
+  const found: { path: string; entry: FileSystemFileEntry }[] = [];
+  async function visit(e: FileSystemEntry, prefix: string): Promise<void> {
     const path = prefix + e.name;
     if (e.isDirectory) {
       if (!allowed(path)) {
@@ -21,18 +23,16 @@ export async function dropped(data: DataTransfer) {
           reader.readEntries(a, b),
         );
         if (!children.length) break;
-        for (const child of children) await visit(child, path + "/");
+        await pool(children, 8, (child) => visit(child, path + "/"));
       }
-    } else
-      items.push({
-        path,
-        file: await new Promise<File>((a, b) =>
-          (e as FileSystemFileEntry).file(a, b),
-        ),
-      });
+    } else found.push({ path, entry: e as FileSystemFileEntry });
   }
-  for (const entry of entries) await visit(entry, "");
-  return items;
+  await pool(entries, 8, (entry) => visit(entry, ""));
+  const read: Item[] = new Array(found.length);
+  await pool(found, 32, async ({ path, entry }, i) => {
+    read[i] = { path, file: await new Promise<File>((a, b) => entry.file(a, b)) };
+  });
+  return items.concat(read);
 }
 export async function backup(d: Draft) {
   const data = await contents(d.items);
@@ -42,9 +42,14 @@ export async function backup(d: Draft) {
       items: d.items.map(({ path, from, remove, base }, i) => ({ path, from, remove, base, data: data[i] })),
     }),
   );
+  download(url, "gitlift-session.json");
+}
+function download(url: string, name: string) {
   const a = document.createElement("a");
   a.href = url;
-  a.download = "gitlift-session.json";
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
+export const saveFile = (file: Blob, name: string) =>
+  download(URL.createObjectURL(file), name);

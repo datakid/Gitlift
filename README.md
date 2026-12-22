@@ -1,28 +1,27 @@
 <p align="center"><img src="public/lift.svg" width="76" height="76" alt="GitLift icon"></p>
 <h1 align="center">GitLift</h1>
-<p align="center">Stage files, review diffs, and commit to GitHub, GitLab.com, or Codeberg from your browser.</p>
+<p align="center">Manage a GitHub, GitLab.com or Codeberg repository like a folder. Edit, upload and delete, step back when you need to, then send it all as one commit.</p>
 
-![GitLift workspace with file staging and destination controls](screenshot.png)
+![GitLift file manager with the history panel](screenshot.png)
 
 ## Push a change
 
-1. Connect an account. Choose a host, **Both** (GitHub + GitLab), or **All 3**. Select a repository and branch for each destination.
-2. Drop files or folders into **Changes**, or use **Repository** to edit, rename, or delete a file. Removing a staged file only unstages it.
-3. Enter a commit message. Choose **Review & push**, check each destination’s diff, then confirm. Unchanged files are skipped.
+1. Connect an account, then choose a repository and branch. **Files** opens like a file manager.
+2. Open a file to edit it. Rename, move, delete, download, replace or create files. Uploads and dropped files go into the open folder.
+3. Open **Changes**, compare each file, write a message and choose **Review & push**. Pick **Both** (GitHub + GitLab) or **All 3** there to send to several hosts. **Commit now** in the editor sends a single file.
 
 **Multiple destinations are independent.** GitLift checks branch heads, then writes in order: GitHub → GitLab → Codeberg. If a write fails, earlier commits stay in place. The failed and unattempted destinations remain staged. Check remote history before retrying, especially after a timeout. This copies staged changes, not repository history.
 
-The repository browser shows the first destination. Select one initialized repository for branches, proposals, commit history, restore, and revert. Press `Ctrl/⌘ K` for commands or `?` for help.
+**Files** shows the first destination. Select one initialized repository for branches, proposals, commit history, restore, and revert. Press `Ctrl/⌘ K` for commands or `?` for help.
 
-## Repository explorer
+## File manager
 
-This workspace adapts [GitLift](https://github.com/datakid/Gitlift) at `e750ad9b9a38e118afa89e687974d90bc8f37f7b`. No public deployment was made.
-
-- Click a text file to open CodeMirror. **Stage edited text** or Ctrl/⌘ S in the editor stages it. To rename, expand **Rename or move** before editing. Binary and oversized files are not text-editable.
-- Use breadcrumbs, folder filtering, checkboxes, and **Select all**. Select all includes matching entries beyond the first 150 rendered rows. Use the trash icon or press Delete with focus in the list. Folder actions enumerate descendants with up to four simultaneous directory reads. Protected, unsupported and staged paths are skipped.
-- **Trash** is temporary, in-memory path and revision metadata, not a backup. Restore individually, by filter, by selection or all at once. Only **Stage deletions** adds removals to Changes. Use × there to unstage. Refresh, branch/repository/account changes, pushing or closing the tab can clear Trash; unstaged deletions then have no effect. Session backups do not include Trash or unsaved editor text.
-- **Replace project** appears at the repository root with a single destination. Start with empty Changes and Trash. Select a local folder using a browser with directory selection. The outer folder is stripped. Confirm to stage eligible uploads; unmatched eligible remote files go to Trash. The uploaded `.gitignore` rules apply. Restore anything to keep, stage the remaining deletions, then review the complete diff. Case conflicts or files becoming directories may require separate commits. This is not exact disk mirroring. Review protected and ignored paths independently.
-- Drafts and push logs use the existing IndexedDB `gitlift-v1` record. Trash never writes to the provider. Large trees can take time or hit provider limits; browser file access, memory, storage quotas and provider commit limits still apply.
+- **Save change** or Ctrl/⌘ S in the editor adds the edit to your changes. Nothing reaches the host until you commit. Binary files and text over 1 MiB can be downloaded and replaced.
+- **Before you commit** lists every action as a step. Click a step to go back or forward, or use Ctrl/⌘ Z and Ctrl/⌘ ⇧ Z. It keeps 80 steps. Steps clear after a push or reload; pending changes survive a reload.
+- Deleted files stay in the list, struck through, with an undo button. Deleting or moving a folder applies to the files inside it. Protected files are kept.
+- Search covers every folder. Very large repositories load one folder at a time, so search then covers opened folders only.
+- **Upload → Replace project** at the top level swaps the project for a local folder. Files missing from that folder are marked as deleted. The uploaded `.gitignore` rules apply. Review the result before pushing.
+- Drafts and push logs use the existing IndexedDB `gitlift-v1` record. `check.html` runs the file manager against a mock repository. Large trees can take time or hit provider limits; browser file access, memory, storage quotas and provider commit limits still apply.
 
 ## Run locally
 

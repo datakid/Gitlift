@@ -1,0 +1,42 @@
+import type {Item} from './draft';
+import type {Status} from './explorer';
+
+export const statusOf=(item:Item):Status=>item.remove?'Deleted':item.from?'Moved':item.base?'Edited':'New';
+
+export function put(items:Item[],incoming:Item[]):Item[]{
+  const map=new Map(items.map(item=>[item.path,item]));
+  const origins=new Map(items.flatMap(item=>item.from?[[item.from,item.path] as const]:[]));
+  for(const {path,file,base} of incoming){
+    const old=map.get(path);
+    const target=origins.get(path);
+    const moved=target===undefined?undefined:map.get(target);
+    if(moved){
+      map.set(moved.path,{path:moved.path,file:moved.file});
+      origins.delete(path);
+    }
+    const revision=old?.base||moved?.base||base;
+    map.set(path,{path,file,...(old?.from&&{from:old.from}),...(revision&&{base:revision})});
+  }
+  return [...map.values()];
+}
+
+export function drop(items:Item[],paths:string[],revision:(path:string)=>string|undefined):Item[]{
+  const map=new Map(items.map(item=>[item.path,item]));
+  for(const path of paths){
+    const old=map.get(path);
+    if(old?.remove)continue;
+    const target=old?.from||path;
+    const base=old?.base||revision(target);
+    map.delete(path);
+    if(base)map.set(target,{path:target,base,remove:true,file:new Blob()});
+  }
+  return [...map.values()];
+}
+
+export function shift(items:Item[],path:string,to:string,file:Blob,sha?:string):Item[]{
+  const old=items.find(item=>item.path===path);
+  const from=old?.from||(old?.base||sha?path:undefined);
+  const base=old?.base||sha;
+  const next:Item={path:to,file,...(from&&from!==to&&{from}),...(base&&{base})};
+  return old?items.map(item=>item===old?next:item):[...items,next];
+}

@@ -1,8 +1,10 @@
 import { useState, useEffect, useReducer } from "react";
 import { get, set } from "idb-keyval";
-import { validateDraft, empty, type Draft } from "../core/draft";
+import { validateDraft, empty, type Draft, type Item } from "../core/draft";
 export type Log = { url: string; title: string; target: string; date: string };
+export type Trail = { steps: { label: string; items: Item[]; time: number }[]; at: number };
 const key = "gitlift-v1";
+const depth = 80;
 type Edit = Draft | ((old: Draft) => Draft);
 export function useDraft(choose: (p: string) => void) {
   const [d, update] = useReducer(
@@ -60,7 +62,7 @@ export function useDraft(choose: (p: string) => void) {
     const hide = () => {
       if (document.visibilityState === "hidden") flush();
     };
-    const timer = setTimeout(flush, 180);
+    const timer = setTimeout(flush, Math.min(1500, 180 + d.items.length / 4));
     document.addEventListener("visibilitychange", hide);
     window.addEventListener("pagehide", flush);
     return () => {
@@ -70,6 +72,30 @@ export function useDraft(choose: (p: string) => void) {
       window.removeEventListener("pagehide", flush);
     };
   }, [ready, writable, d, logs]);
-  const patch = (p: Partial<Draft>) => update((old) => ({ ...old, ...p }));
-  return { d, update, patch, logs, log, saved, ready };
+  const [trail, record] = useState<Trail>({ steps: [], at: 0 });
+  const forget = () => record({ steps: [], at: 0 });
+  const patch = (p: Partial<Draft>) => {
+    if (p.items) forget();
+    update((old) => ({ ...old, ...p }));
+  };
+  const change = (items: Item[], label: string) => {
+    const time = Date.now();
+    const start = d.items;
+    record(({ steps, at }) => {
+      const past = steps.length
+        ? steps.slice(0, at + 1)
+        : [{ label: "Starting point", items: start, time }];
+      const next = [...past, { label, items, time }].slice(-depth - 1);
+      return { steps: next, at: next.length - 1 };
+    });
+    update((old) => ({ ...old, items }));
+  };
+  const jump = (to: number) => {
+    const step = trail.steps[to];
+    if (!step || to === trail.at) return false;
+    update((old) => ({ ...old, items: step.items }));
+    record({ ...trail, at: to });
+    return true;
+  };
+  return { d, update, patch, change, jump, trail, forget, logs, log, saved, ready };
 }

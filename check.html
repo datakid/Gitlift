@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>GitLift check</title></head><body><div id="root"></div>
+<script type="importmap">{"imports":{"react":"./preview/react.js","@codemirror/state":"./preview/state.js","@codemirror/view":"./preview/view.js"}}</script>
+<script type="module">
+import {get,set} from './preview/idb.js';
+const saved=await get('gitlift-v1');
+const session=sessionStorage.getItem('gitlift-tab');
+const sha=n=>String(n).padStart(40,'a');
+const source='{\n  "name": "portfolio",\n  "version": "1.0.0"\n}\n';
+const bytes=new TextEncoder().encode(source);
+const digest=await crypto.subtle.digest('SHA-1',new TextEncoder().encode(`blob ${bytes.length}\0${source}`));
+const real=[...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');
+const files=['public/logo.svg','public/hero.png','src/app.ts','src/index.css','docs/guide.md','.gitignore','README.md','package.json','index.html','hero.png','notes.pdf','data.csv','.env'];
+const dirs=['public','src','docs'];
+const full=[...dirs.map((path,i)=>({path,mode:'040000',sha:sha(100+i)})),...files.map((path,i)=>({path,mode:'100644',sha:path==='package.json'||path==='data.csv'?real:sha(i),size:900+i*i*7000}))];
+const native=window.fetch;
+const reply=body=>new Response(JSON.stringify(body),{status:200});
+window.fetch=async(url,init)=>{
+  if(!String(url).startsWith('https://api.github.com'))return native(url,init);
+  if(url.includes('/branches/'))return reply({commit:{sha:sha(999)}});
+  if(url.includes('recursive'))return reply({tree:full,truncated:false});
+  if(url.endsWith('/git/blobs/'+real))return reply({content:btoa(source),size:bytes.length,encoding:'base64'});
+  return reply([]);
+};
+sessionStorage.setItem('gitlift-tab',JSON.stringify({GitHub:{provider:'GitHub',token:'x',user:'mira',remember:true}}));
+await set('gitlift-v1',{logs:[],d:{provider:'GitHub',repo:'mira/portfolio',branch:'main',message:'',items:[{path:'README.md',file:new Blob(['# Portfolio\n\nHello there.\n']),base:sha(6)}]}});
+addEventListener('pagehide',()=>{
+  if(session)sessionStorage.setItem('gitlift-tab',session);else sessionStorage.removeItem('gitlift-tab');
+  void set('gitlift-v1',saved);
+});
+await import('./preview/start.js');
+const wait=ms=>new Promise(done=>setTimeout(done,ms));
+const find=query=>document.querySelector(query);
+const until=async query=>{for(let i=0;i<60&&!find(query);i++)await wait(100);return find(query);};
+const click=async query=>{const node=await until(query);if(!node)console.log('MISSING '+query);node?.click();await wait(300);};
+const rows=()=>[...document.querySelectorAll('.item')].map(e=>e.innerText.replace(/\s+/g,' ').trim()).join(' ; ');
+const steps=()=>[...document.querySelectorAll('.steps li')].map(e=>e.innerText.replace(/\s+/g,' ')+(e.querySelector('[aria-current]')?' <':'')).join(' ; ');
+const fill=async(query,value)=>{const input=await until(query);Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));await wait(150);};
+await until('.item');
+console.log('start: '+rows());
+await click('[data-path="package.json"] .open');
+const code=await until('.cm-content');
+console.log('editor: '+code?.textContent);
+code?.focus();document.execCommand('insertText',false,'edited ');await wait(200);
+await click('.editorBar .primary');
+await click('[aria-label="Back"]');
+await click('[aria-label="Delete index.html"]');
+await click('[aria-label="Delete src"]');
+await click('[aria-label="Rename data.csv"]');
+await fill('dialog input[data-field]','docs/numbers.csv');
+await click('dialog form .primary');
+console.log('changed: '+rows());
+console.log('steps: '+steps());
+await click('[aria-label="Undo"]');await click('[aria-label="Undo"]');
+console.log('undone: '+rows());
+await click('[aria-label="Redo"]');
+console.log('redone: '+steps());
+await click('[title="Changes"]');
+await click('.changes article:nth-child(2) summary');await wait(500);
+console.log('changes: '+find('.changes')?.innerText.replace(/\s+/g,' '));
+await click('[title="Files"]');
+console.log('overflow: '+(document.documentElement.scrollWidth-innerWidth));
+document.body.dataset.done='1';
+</script></body></html>

@@ -1,100 +1,26 @@
-import {
-  Check,
-  Monitor,
-  Moon,
-  Sun,
-  Terminal,
-  UserRoundPlus,
-  Link2,
-} from "lucide-react";
-import { logo } from "./Icon";
-import type { WorkspaceState } from "../state/useWorkspace";
-export function Header({ state }: { state: WorkspaceState }) {
-  const {
-    open,
-    theme,
-    menuButton,
-    menu,
-    themes,
-    style,
-    toggle,
-    accounts,
-    connect,
-    mod,
-  } = state;
-  const Theme = theme === "Dark" ? Moon : Sun;
-
-  return (
-    <>
-      <header>
-        <nav>
-          <div className="brand">
-            <img src={logo} alt="" />
-            GitLift
-          </div>
-          <div className="flex items-center gap-2 sm:gap-4">
-            <button
-              className="commands"
-              onClick={() => open("Commands")}
-              title="Commands"
-            >
-              <Terminal />
-              <span>Commands</span>
-              <kbd>{mod} K</kbd>
-            </button>
-            <div className="popup">
-              <button
-                aria-label="Theme"
-                title={"Theme: " + theme}
-                onClick={menuButton("theme")}
-              >
-                <Theme />
-              </button>
-              {menu === "theme" && (
-                <aside>
-                  {themes.map((t, i) => {
-                    const Icon = [Monitor, Sun, Moon][i];
-                    return (
-                      <button
-                        key={t}
-                        onClick={() => {
-                          style(t);
-                          toggle("");
-                        }}
-                      >
-                        <Icon />
-                        {t}
-                        {theme === t && <Check className="ml-auto" />}
-                      </button>
-                    );
-                  })}
-                </aside>
-              )}
-            </div>
-            <i />
-            <button
-              className="black"
-              onClick={() =>
-                Object.keys(accounts).length ? open("Account") : connect()
-              }
-            >
-              {Object.keys(accounts).length ? (
-                <>
-                  <Link2 />
-                  {Object.keys(accounts).length > 1
-                    ? "Accounts"
-                    : Object.values(accounts)[0].user}
-                </>
-              ) : (
-                <>
-                  <UserRoundPlus />
-                  Connect account
-                </>
-              )}
-            </button>
-          </div>
-        </nav>
-      </header>
-    </>
-  );
+import {BookMarked,Check,ChevronDown,GitBranch,Monitor,Moon,Search,Sun,UserRoundPlus} from 'lucide-react';
+import {logo,Mark} from './Icon';
+import type {WorkspaceState} from '../state/useWorkspace';
+export function Header({state:s}:{state:WorkspaceState}){
+  const {open,theme,menuButton,menu,themes,style,toggle,accounts,connect,mod,d}=s;
+  const Theme=theme==='Dark'?Moon:theme==='Light'?Sun:Monitor;
+  const users=Object.values(accounts);
+  return <header>
+    <div className="brand"><img src={logo} alt=""/><span>GitLift</span></div>
+    {accounts[d.provider]&&<div className="where">
+      <button title={d.repo||'Choose a repository'} onClick={()=>s.repository()}><BookMarked/><span>{d.repo||'Choose a repository'}</span><ChevronDown/></button>
+      {d.repo&&<button title={d.branch||'Choose a branch'} onClick={()=>s.branch()}><GitBranch/><span>{d.branch||'Choose a branch'}</span><ChevronDown/></button>}
+    </div>}
+    <div className="headEnd">
+      <button className="commands" title="Commands" aria-label="Commands" onClick={()=>open('Commands')}><Search/><span>Commands</span><kbd>{mod} K</kbd></button>
+      <div className="popup">
+        <button aria-label="Theme" title={'Theme: '+theme} onClick={menuButton('theme')}><Theme/></button>
+        {menu==='theme'&&<aside>{themes.map((name,i)=>{
+          const Icon=[Monitor,Sun,Moon][i];
+          return <button key={name} onClick={()=>{style(name);toggle('');}}><Icon/>{name}{theme===name&&<Check className="ml-auto"/>}</button>;
+        })}</aside>}
+      </div>
+      <button className="outlineBtn account" title="Account" onClick={()=>users.length?open('Account'):connect()}>{users.length?<><Mark name={users[0].provider}/><span>{users.length>1?'Accounts':users[0].user}</span></>:<><UserRoundPlus/><span>Connect</span></>}</button>
+    </div>
+  </header>;
 }

@@ -1,5 +1,5 @@
 import {expect,it,vi} from 'vitest';
-import {collect,deletions,occupied,replacement} from './explorer';
+import {arrange,collect,deletions,group,listing,occupied,replacement,search} from './explorer';
 import type {Entry} from '../providers/types';
 
 const entry=(path:string,mode='100644'):Entry=>({path,mode,sha:'a'.repeat(40)});
@@ -29,6 +29,18 @@ it('keeps ignored paths out of Trash and separates uploads from deletions',async
   expect(result.changes.map(i=>i.path)).toEqual(['app','new','.gitignore']);
   expect(result.changes[0].base).toBe('a'.repeat(40));
   expect([...result.trash.keys()]).toEqual(['old']);
+});
+
+it('merges pending changes into the folder view',()=>{
+  const items=[upload('src/new.ts'),{...upload('src/lib/b.ts'),from:'src/old.ts'},{...upload('src/a.ts'),remove:true as const}];
+  const rows=arrange(listing('src',[entry('src/a.ts'),entry('src/old.ts'),entry('src/z.ts')],items),{by:'name',down:false});
+  expect(rows.map(r=>[r.name,r.status,r.changes])).toEqual([['lib',undefined,1],['a.ts','Deleted',0],['new.ts','New',0],['old.ts','Deleted',0],['z.ts',undefined,0]]);
+});
+
+it('searches every folder including pending uploads',()=>{
+  const dirs=group([entry('docs','040000'),entry('docs/guide.md'),entry('app.ts')]);
+  expect([...dirs.keys()]).toEqual(['','docs']);
+  expect(search(dirs,[upload('docs/guide-2.md')],'docs guide').map(r=>[r.path,r.status])).toEqual([['docs/guide.md',undefined],['docs/guide-2.md','New']]);
 });
 
 it('rejects empty, ambiguous and incompatible project imports',async()=>{

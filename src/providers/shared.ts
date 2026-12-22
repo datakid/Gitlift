@@ -1,4 +1,5 @@
 import { allowed } from "../core/path";
+import { pool } from "../core/pool";
 import type { ChangeSet } from "../core/commit";
 import type { Draft } from "../core/draft";
 import type { GitProvider, Entry } from "./types";
@@ -47,38 +48,47 @@ export async function review(
   const sha = await api.head(d.repo, d.branch);
   const existing = new Set<string>();
   const blobs = new Map<string,string>();
-  if (!sha) return { sha, existing, blobs };
-  const dirs = new Map<string, Map<string, Entry>>();
-  for (const path of d.items.flatMap(i => i.from ? [i.from,i.path] : [i.path])) {
-    let dir = "",
-      ref = sha;
-    const names = path.split("/");
-    for (const [i, name] of names.entries()) {
-      if (!dirs.has(dir)) {
-        const rows = await api.tree(d.repo, ref, dir);
-        const entries = new Map(rows.map((row) => [row.path, row]));
-        if (entries.size !== rows.length || rows.some((row) =>
-          !row.path || !row.mode || !row.sha ||
-          row.path.split("/").slice(0, -1).join("/") !== dir))
-          throw Error("Incomplete directory listing. Check for file conflicts and review again.");
-        dirs.set(dir, entries);
+  const modes = new Map<string,string>();
+  if (!sha) return { sha, existing, blobs, modes };
+  type Node = { dir: string; ref: string; paths: string[] };
+  const paths = [...new Set(d.items.flatMap(i => i.from ? [i.from,i.path] : [i.path]))];
+  let level: Node[] = [{ dir: "", ref: sha, paths }];
+  while (level.length) {
+    const next: Node[] = [];
+    await pool(level, 8, async ({ dir, ref, paths }) => {
+      const rows = await api.tree(d.repo, ref, dir);
+      const entries = new Map(rows.map((row) => [row.path, row]));
+      if (entries.size !== rows.length || rows.some((row) =>
+        !row.path || !row.mode || !row.sha ||
+        row.path.split("/").slice(0, -1).join("/") !== dir))
+        throw Error("Incomplete directory listing. Check for file conflicts and review again.");
+      const children = new Map<string, Node>();
+      for (const path of paths) {
+        const cut = path.indexOf("/", dir ? dir.length + 1 : 0);
+        const full = cut < 0 ? path : path.slice(0, cut);
+        const entry = entries.get(full);
+        if (!entry) continue;
+        if (
+          cut < 0
+            ? !["100644", "100755"].includes(entry.mode)
+            : entry.mode !== "040000"
+        )
+          throw Error(
+            `Unsafe file or folder conflict at ${path}. Choose a different path.`,
+          );
+        if (cut < 0) {
+          existing.add(path);
+          blobs.set(path, entry.sha);
+          modes.set(path, entry.mode);
+          continue;
+        }
+        const child = children.get(full);
+        if (child) child.paths.push(path);
+        else children.set(full, { dir: full, ref: childRef(entry, sha), paths: [path] });
       }
-      const full = dir ? dir + "/" + name : name;
-      const entry = dirs.get(dir)?.get(full);
-      if (!entry) break;
-      const leaf = i === names.length - 1;
-      if (
-        leaf
-          ? !["100644", "100755"].includes(entry.mode)
-          : entry.mode !== "040000"
-      )
-        throw Error(
-          `Unsafe file or folder conflict at ${path}. Choose a different path.`,
-        );
-      if (leaf) { existing.add(path); blobs.set(path,entry.sha); }
-      dir = full;
-      ref = childRef(entry, sha);
-    }
+      next.push(...children.values());
+    });
+    level = next;
   }
-  return { sha, existing, blobs };
+  return { sha, existing, blobs, modes };
 }

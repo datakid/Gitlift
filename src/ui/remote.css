@@ -1,7 +1,16 @@
-.explorer{min-width:0;display:flex;flex-direction:column;gap:12px}.explorer>.card{flex:1;min-height:410px}.tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.tools button{padding:7px 12px;border-radius:9px;font-weight:600}.tools [aria-pressed=true]{background:var(--ink);color:var(--card)}.tree,.delta,.remote{overflow-wrap:anywhere;min-width:0}.directory,.remote{padding:16px;overflow:auto;max-height:65vh}.directory button,.remote>button{display:flex;padding:10px;width:100%;text-align:left;border-radius:8px;justify-content:flex-start}.directory button:hover,.remote button:hover{background:var(--hover)}.tree pre,.delta pre{max-height:340px;overflow:auto;font:13px/1.6 monospace;padding:10px;background:var(--hover);white-space:pre}.delta{border-bottom:1px solid var(--line);padding:10px 0}.delta summary{cursor:pointer}.delta span{display:block;min-width:max-content}.delta span[data-mark='+']{background:#10b98133}.delta span[data-mark='-']{background:#f43f5e33}.delta span{white-space:pre}.delta pre{line-height:1.4}.remote{display:grid;gap:12px}.remote article{border-bottom:1px solid var(--edge);padding-bottom:12px;display:grid;gap:8px;min-width:0}.app dialog:has(.delta,.cm-editor){width:min(850px,94vw)}.tree input,.remote input,.remote select{padding:10px;border:1px solid var(--edge);border-radius:8px;width:100%;background:var(--card)}.app .providers{display:flex;flex-wrap:wrap}.app .providers button{flex:1;min-width:75px}@media(max-width:620px){.app .providers button{flex-basis:40%}.explorer>.card{min-height:330px}.tools button{font-size:13px;padding:6px 9px}}
+.remote{display:grid;gap:14px;padding:18px;min-width:0;overflow-wrap:anywhere;align-content:start}
+.remote>button{justify-self:start;background:var(--hover)}
+.remote article{display:grid;gap:6px;min-width:0;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.remote article>button{justify-self:start;white-space:normal;text-align:left;padding:4px 0;color:var(--ink)}
+.remote article>button:hover{background:none;color:var(--link)}
+.remote article small a,.remote article>a{color:var(--link);display:inline}
+.tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tools button{background:var(--hover);text-transform:capitalize}
 
-.tree .browse{display:grid;gap:10px;padding:16px 16px 0}.entry{display:flex;gap:6px;align-items:center;padding-left:8px;border-radius:8px}.entry:has(:checked){background:var(--hover)}.entry input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}.entry button:first-of-type{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere}.entry button:last-of-type{width:auto;color:var(--soft)}.entry svg{flex:none}.entry small{margin-left:auto;color:var(--soft)}.tree .browse .tools button{white-space:normal;max-width:100%;overflow-wrap:anywhere}.tree summary{cursor:pointer}.tree .browse p{color:var(--soft)}
-.switch.providers{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
-.switch.providers button{grid-column:span 2;min-width:0;gap:5px;white-space:nowrap}
-.switch.providers button:nth-child(n+4){grid-column:span 3}
-@media(max-width:390px){.switch.providers button{font-size:11px;gap:3px}.switch.providers svg{width:14px}}
+.delta{min-width:0;padding:8px 0}
+.delta summary{cursor:pointer;overflow-wrap:anywhere}
+.delta pre{max-height:340px;overflow:auto;margin-top:8px;padding:10px 0;border-radius:8px;background:var(--hover);font:12.5px/1.6 var(--mono);white-space:pre}
+.delta pre span{display:block;min-width:max-content;padding:0 12px}
+.delta pre span[data-mark='+']{background:color-mix(in srgb,var(--new) 20%,transparent)}
+.delta pre span[data-mark='-']{background:color-mix(in srgb,var(--gone) 18%,transparent)}
+.app dialog:has(.delta,.cm-editor){width:min(850px,94vw)}

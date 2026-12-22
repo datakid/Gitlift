@@ -4,6 +4,8 @@ import { useDraft } from "./useDraft";
 import { contents } from "../core/encode";
 import { inspect } from "../core/validate";
 import { filterItems } from "../core/ignore";
+import { put } from "../core/changes";
+import { nameOf } from "../core/explorer";
 import { type Item, type Draft } from "../core/draft";
 import { backup } from "../ui/files";
 import {plan,type Plan} from '../core/plan';
@@ -18,6 +20,17 @@ export const bytes = (n: number) =>
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
 const themes = ["System", "Light", "Dark"];
 const hosts = ['GitHub','GitLab','Codeberg'];
+export type Page = 'Files'|'Changes'|'History'|'Branches';
+export type Step = { label: string; danger?: boolean; action: (value: string) => void };
+export type Pending = { text: string; field?: { label: string; value: string; optional?: boolean }; main: Step; other?: Step };
+
+export const idle = () => ({
+  dirty: false,
+  folder: '',
+  home: () => {},
+  close: () => {},
+  base: (_path: string): string | undefined => undefined,
+});
 
 export function useWorkspace() {
   const auth = useAccounts();
@@ -33,11 +46,15 @@ export function useWorkspace() {
     provider,
   } = auth;
   const draft = useDraft(choose);
-  const { d, patch, ready, log, update } = draft;
-  const [pending, ask] = useState<{ text: string; action: () => void }>();
-  function confirmAction(title: string, text: string, action: () => void) {
+  const { d, patch, ready, log, update, change, jump, trail } = draft;
+  const [page, navigate] = useState<Page>('Files');
+  const [pending, ask] = useState<Pending>();
+  function prompt(title: string, next: Pending) {
     open(title);
-    ask({ text, action });
+    ask(next);
+  }
+  function confirmAction(title: string, text: string, action: () => void) {
+    prompt(title, { text, main: { label: title, action } });
   }
   function expire(e: unknown) {
     if (e instanceof ProviderError && e.status === 401) {
@@ -64,22 +81,19 @@ export function useWorkspace() {
     [query, search] = useState(""),
     [error, warn] = useState(""),
     [drag, hover] = useState(false),
-    [note, say] = useState("");
-  const explorer=useRef({dirty:false,trash:0});
+    [note, say] = useState(""),
+    [undoable, offer] = useState(false);
+  const explorer=useRef(idle());
   function canLeaveEditor(){
     if(!explorer.current.dirty)return true;
-    notify('Stage your edits or go back to discard them first.');
+    notify('Save your edits or go back to discard them first.');
     return false;
   }
   const checked=useRef(new WeakMap<Blob,string>());
   const [warning,flag]=useState<SecretWarning>();
   const [revision,refresh]=useState(0);
   const [review, compare] = useState<Plan[]>(),
-    [index, highlight] = useState(0),
-    [preview, view] = useState(""),
-    [path, rename] = useState(""),
-    [selected, select] = useState<Item>(),
-    [limit, more] = useState(150);
+    [index, highlight] = useState(0);
   const file = useRef<HTMLInputElement>(null),
     folder = useRef<HTMLInputElement>(null),
     json = useRef<HTMLInputElement>(null),
@@ -97,9 +111,6 @@ export function useWorkspace() {
       ? { mirror: { ...d.mirror, codeberg: { repo, branch } } }
       : { mirror: { ...d.mirror, repo, branch } });
   const [filter, setFilter] = useState("");
-  const visible = d.items.filter((item) =>
-    item.path.toLowerCase().includes(filter.toLowerCase()),
-  );
   useEffect(() => {
     if (!d.items.length) setFilter("");
   }, [d.items.length]);
@@ -107,17 +118,32 @@ export function useWorkspace() {
   const canStrip =
     d.items.length > 0 && d.items.every((i) => !i.remove && !i.from && !i.base && i.path.startsWith(root));
   const total = d.items.reduce((s, i) => s + i.file.size, 0);
-  function notify(text: string) {
+  function stage(items: Item[], label: string, extra = '') {
+    change(items, label);
+    notify(label + '.' + extra, true);
+  }
+  function travel(to: number) {
+    if (!canLeaveEditor()) return;
+    if (!jump(to)) return;
+    explorer.current.close();
+    say('');
+  }
+  const undo = () => travel(trail.at - 1);
+  const redo = () => travel(trail.at + 1);
+  function compose() {
+    if (!canLeaveEditor()) return;
+    open();
+    navigate('Changes');
+    window.setTimeout(() => message.current?.focus(), 60);
+  }
+  function notify(text: string, undo = false) {
     say(text);
+    offer(undo);
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => say(""), 5200);
   }
   function open(name = "") {
     ask(undefined);
-    if (name !== "File details") {
-      select(undefined);
-      view("");
-    }
     search("");
     highlight(0);
     toggle("");
@@ -136,7 +162,13 @@ export function useWorkspace() {
   useEffect(() => {
     if (modal) {
       dialog.current?.showModal();
-      dialog.current?.querySelector<HTMLInputElement>(".search input")?.focus();
+      const field = dialog.current?.querySelector<HTMLInputElement>(".search input, input[data-field]");
+      field?.focus();
+      if (field?.dataset.field === "Path") {
+        const from = field.value.lastIndexOf("/") + 1;
+        const dot = field.value.lastIndexOf(".");
+        field.setSelectionRange(from, dot > from ? dot : field.value.length);
+      }
     } else dialog.current?.close();
   }, [modal]);
   useEffect(() => {
@@ -161,30 +193,18 @@ export function useWorkspace() {
       wait("");
     }
   }
-  async function add(items: Item[], onStaged?: () => void) {
+  async function add(items: Item[]) {
+    if (!items.length) return;
     setFilter("");
     const valid = await filterItems(items);
-    if(onStaged && valid.length !== items.length) throw Error('Private or ignored paths cannot be staged.');
-    const map = new Map(d.items.map((i) => [i.path, i]));
-    let replaced = 0;
-    for (const i of valid) {
-      if (map.has(i.path)) replaced++;
-      map.set(i.path, i);
-    }
-    const apply = () => {
-      patch({ items: [...map.values()] });
-      onStaged?.();
-      notify(
-        `${valid.length} files added${replaced ? `, ${replaced} replaced` : ""}${items.length > valid.length ? `. Skipped ${items.length - valid.length} private or excluded entries.` : ""}`,
-      );
-    };
-    if (replaced) {
-      confirmAction(
-        "Replace staged files",
-        `${replaced} matching ${replaced === 1 ? "path" : "paths"} will be replaced in your local draft. Re-add the original files to undo this. Nothing will be pushed.`,
-        apply,
-      );
-    } else apply();
+    if (!valid.length) throw Error('Those files are private or excluded, so nothing was added.');
+    const skipped = items.length - valid.length;
+    stage(
+      put(d.items, valid),
+      valid.length === 1 ? 'Uploaded ' + nameOf(valid[0].path) : `Uploaded ${valid.length} files`,
+      skipped ? ` Skipped ${skipped} private or excluded.` : '',
+    );
+    if (!accounts[d.provider] || !d.repo) navigate('Changes');
   }
   function pick(dir = false) {
     open();
@@ -218,11 +238,6 @@ export function useWorkspace() {
   const statuses=snapshot?.draft===d&&snapshot.revision===revision?snapshot.labels:undefined;
   function prepare(){
     if(!canLeaveEditor())return;
-    if(explorer.current.trash && d.items.length){
-      confirmAction('Review staged files only',`${explorer.current.trash} files in Trash are not staged for deletion. They will stay in the repository, and Trash resets on refresh or push. To delete them, cancel and stage them from Trash first.`,()=>checkFiles(false));
-      return;
-    }
-    if(explorer.current.trash)return notify('Open Trash to stage deletions first.');
     checkFiles(false);
   }
   function checkFiles(statusOnly:boolean) {
@@ -232,8 +247,7 @@ export function useWorkspace() {
       if (!t.branch) return branch(t);
     }
     if (!statusOnly&&!d.message.trim()) {
-      open();
-      message.current?.focus();
+      compose();
       return notify("Write a short description of your changes.");
     }
     if(!statusOnly)open("Review push");
@@ -259,6 +273,28 @@ export function useWorkspace() {
     refresh(n=>n+1);
     return next;
   }
+  async function send(t:Draft,p:Plan,target:string){
+    const data=await contents(p.upserts,done=>wait(`Preparing ${t.provider} · ${bytes(done)}`));
+    wait(`Pushing to ${t.provider}`);
+    const {url}=await service(t.provider).commit(t.repo,target,{
+      expectedHead:p.sha,
+      message:t.message,
+      upserts:p.upserts.map(({path,from,file},i)=>({path,base64:data[i],file,mode:p.modes?.get(from||path)})),
+      deletions:p.deletions,
+    },p.existing,text=>wait(`Pushing to ${t.provider} · ${text}`));
+    log(old=>[{url,title:t.message,target:`${t.provider} · ${t.repo} · ${target}`,date:new Date().toLocaleString()},...old].slice(0,100));
+  }
+  async function commitNow(items:Item[],text:string,rest:Item[]){
+    const draft:Draft={...d,mirror:undefined,items,message:text};
+    await inspect(draft,checked.current);
+    const ready=await plan(draft,service(d.provider));
+    if(ready.rows.some(row=>row.conflict))throw Error('Someone changed this on the branch since you opened it. Refresh, then try again.');
+    if(!ready.changes.length)throw Error('Nothing changed, so there is nothing to save.');
+    await send(draft,ready,d.branch);
+    patch({items:rest});
+    refresh(n=>n+1);
+    notify(`Committed to ${d.branch}.`);
+  }
   function push(pitch?:import('../providers/types').Pitch) {
     if (!review) return;
     run("Pushing changes", async () => {
@@ -277,35 +313,9 @@ export function useWorkspace() {
       }
       if(pitch) await service(d.provider).createBranch(d.repo,pitch.source,review[0].sha!);
       for (const [i, t] of destinations.entries()) {
-        wait(`Pushing to ${t.provider}`);
         try {
           if (!review[i].changes.length) continue;
-          const data=await contents(review[i].upserts, done=>wait(`Preparing ${t.provider} · ${bytes(done)}`));
-          const { url } = await service(t.provider).commit(
-            t.repo,
-            pitch?.source||t.branch,
-            {
-              expectedHead: review[i].sha,
-              message: t.message,
-              upserts: review[i].upserts.map(({ path }, index) => ({
-                path,
-                base64: data[index],
-              })),
-              deletions: review[i].deletions,
-            },
-            review[i].existing,
-          );
-          log((old) =>
-            [
-              {
-                url,
-                title: t.message,
-                target: t.provider + " · " + t.repo + " · " + (pitch?.source||t.branch),
-                date: new Date().toLocaleString(),
-              },
-              ...old,
-            ].slice(0, 100),
-          );
+          await send(t, review[i], pitch?.source||t.branch);
         } catch (e) {
           compare(undefined);
           const pending = i ? `Still staged: ${destinations.slice(i).map(target => target.provider).join(', ')}. Earlier destinations completed. ` : '';
@@ -351,6 +361,8 @@ export function useWorkspace() {
     json.current?.click();
   }
   const commands: [string, string, string, () => void][] = [
+    ["Go to files", "git ls-files", "", () => { open(); if (canLeaveEditor()) navigate('Files'); }],
+    ["Go to changes", "git status", "", () => { open(); if (canLeaveEditor()) navigate('Changes'); }],
     ["Add files", "git add", mod + " O", () => pick()],
     ["Add folder", "git add .", mod + " ⇧ O", () => pick(true)],
     ["Select repository", "git remote", "", () => repository()],
@@ -359,11 +371,10 @@ export function useWorkspace() {
       "Write commit message",
       "git commit -m",
       mod + " M",
-      () => {
-        open();
-        message.current?.focus();
-      },
+      compose,
     ],
+    ["Undo last step", "", mod + " Z", () => { open(); undo(); }],
+    ["Redo step", "", mod + " ⇧ Z", () => { open(); redo(); }],
     ["Review & push", "git push", mod + " ↵", prepare],
     ["Push history", "git log", "", () => open("Push history")],
     ["Export session", "", mod + " S", exportDraft],
@@ -404,6 +415,7 @@ export function useWorkspace() {
         return;
       }
       if (modal) return;
+      if (k === "z" && (e.target as Element).closest?.('textarea,input:not([type=checkbox])')) return;
       const cmd = commands.find(
         (c) =>
           c[2] ===
@@ -432,7 +444,8 @@ export function useWorkspace() {
   return {
     ...draft,
     ...auth,
-    explorer,canLeaveEditor,
+    explorer,canLeaveEditor,page,navigate,prompt,commitNow,
+    stage,travel,undo,redo,undoable,
     mod,
     themes,
     hosts,
@@ -454,14 +467,6 @@ export function useWorkspace() {
     review, proposalUrl, warning, checked, revision, refresh, expire,
     index,
     highlight,
-    preview,
-    view,
-    path,
-    rename,
-    selected,
-    select,
-    limit,
-    more,
     file,
     folder,
     json,
@@ -472,7 +477,6 @@ export function useWorkspace() {
     changeTarget,
     filter,
     setFilter,
-    visible,
     root,
     canStrip,
     total,

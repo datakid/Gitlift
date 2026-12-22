@@ -1,4 +1,29 @@
 import { Layers,Mountain } from "lucide-react";
+import { kindOf } from "../core/kind";
+export function Glyph({ path, folder, big }: { path: string; folder?: boolean; big?: boolean }) {
+  if (folder)
+    return (
+      <svg className="glyph" viewBox="0 0 40 40" aria-hidden="true">
+        <path fill="var(--folder-back)" d="M3 10a3 3 0 0 1 3-3h9.2a3 3 0 0 1 2.2 1l2.5 2.8H34a3 3 0 0 1 3 3V30a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" />
+        <path fill="var(--folder)" d="M3 17.5a3 3 0 0 1 3-3h28a3 3 0 0 1 3 3V31a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" />
+      </svg>
+    );
+  const { color, ext } = kindOf(path);
+  return (
+    <svg className="glyph" viewBox="0 0 40 40" aria-hidden="true">
+      <path fill="var(--sheet)" stroke="var(--sheet-edge)" strokeWidth="1.2" d="M8 6a3 3 0 0 1 3-3h12.5L32 11.5V34a3 3 0 0 1-3 3H11a3 3 0 0 1-3-3Z" />
+      <path fill="var(--sheet-edge)" d="M23.5 3 32 11.5h-6a2.5 2.5 0 0 1-2.5-2.5Z" />
+      {big && ext && ext.length < 6 ? (
+        <>
+          <rect x="4" y="20" width="25" height="11" rx="2.5" fill={color} />
+          <text x="16.5" y="28.1" textAnchor="middle" fontSize="7.6" fontWeight="700" fill="#fff">{ext.toUpperCase()}</text>
+        </>
+      ) : (
+        <rect x="13" y="22" width="14" height="8" rx="2" fill={color} />
+      )}
+    </svg>
+  );
+}
 export const logo =
   "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+CiAgPHN0eWxlPkBtZWRpYShwcmVmZXJzLWNvbG9yLXNjaGVtZTpkYXJrKXsuYmd7ZmlsbDojZTJlOGYwfS5saW5le3N0cm9rZTojMGYxNzJhfS50aXB7ZmlsbDojMDU5NjY5fX08L3N0eWxlPgogIDxyZWN0IGNsYXNzPSJiZyIgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iOCIgZmlsbD0iIzBmMTcyYSIvPgogIDxnIGNsYXNzPSJsaW5lIiBmaWxsPSJub25lIiBzdHJva2U9IiNmOGZhZmMiIHN0cm9rZS13aWR0aD0iMy4yIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHBhdGggZD0iTTExIDIwVjYuM001LjggMTEuNSAxMSA2LjNsNS4yIDUuMk0xMSAyMGMyLjUtNSAxMi0xLjIgMTItMTAiLz4KICAgIDxjaXJjbGUgY3g9IjExIiBjeT0iMjMuNCIgcj0iMy4zIi8+CiAgPC9nPgogIDxjaXJjbGUgY2xhc3M9InRpcCIgY3g9IjIzIiBjeT0iOS43IiByPSIzLjgiIGZpbGw9IiMzNGQzOTkiLz4KPC9zdmc+Cg==";
 export function Mark({ name }: { name: string }) {

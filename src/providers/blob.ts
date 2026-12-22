@@ -12,8 +12,11 @@ export async function read(provider:string,repo:string,sha:string,load:()=>Promi
   const previous=cached?.find(([id])=>id===key)?.[1];
   if(previous && await hash(previous)===sha) return previous;
   const row=await load();
-  if(row.encoding!=='base64'||row.size>8388608||row.content.length>12000000) throw Error('File unavailable or over 8 MB. Open it on the provider.');
-  const file=new Blob([Uint8Array.from(atob(row.content),c=>c.charCodeAt(0))]);
+  if(row.encoding!=='base64'||row.size>26214400||row.content.length>37000000) throw Error('File unavailable or over 25 MB. Open it on the provider.');
+  const raw=atob(row.content);
+  const data=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)data[i]=raw.charCodeAt(i);
+  const file=new Blob([data]);
   if(file.size!==row.size || await hash(file)!==sha) throw Error('File verification failed. Refresh the repository.');
   if(file.size<=524288) {
     memory.set(key,file);
