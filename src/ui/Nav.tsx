@@ -7,7 +7,7 @@ export function Nav({state:s}:{state:WorkspaceState}){
   return <nav className="side" aria-label="Workspace">
     {pages.map(([name,Icon])=><button key={name} title={name} aria-current={page===name?'page':undefined} disabled={!single&&(name==='History'||name==='Branches')} onClick={()=>{
       if(!s.canLeaveEditor())return;
-      s.explorer.current.home();
+      if(name===page)s.explorer.current.home();
       navigate(name);
     }}><Icon/><span>{name}</span>{name==='Changes'&&d.items.length>0&&<b className="count">{d.items.length}</b>}</button>)}
     <div className="sideEnd">

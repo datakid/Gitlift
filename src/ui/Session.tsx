@@ -43,6 +43,8 @@ export function Session({ state }: { state: WorkspaceState }) {
                   setRepos([]);
                   setBranches([]);
                   setFilter("");
+                  state.explorer.current.close();
+                  state.forget();
                   update(data);
                   choose(data.provider);
                   login({});
@@ -72,6 +74,7 @@ export function Session({ state }: { state: WorkspaceState }) {
                   setRepos([]);
                   setBranches([]);
                   void import('../providers/blob').then(m=>m.resetCache()).catch(()=>notify('Cache could not be cleared. Check browser storage.'));
+                  state.forget();
                   update(empty);
                   log([]);
                   login({});

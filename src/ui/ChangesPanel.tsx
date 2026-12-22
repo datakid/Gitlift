@@ -1,188 +1,47 @@
-import {
-  ChevronDown,
-  File,
-  FilePlus2,
-  Files,
-  FolderOpen,
-  Plus,
-  Search,
-  X,
-  FolderPlus,
-} from "lucide-react";
-import { bytes } from "../state/useWorkspace";
-import { logo } from "./Icon";
-import type { WorkspaceState } from "../state/useWorkspace";
-export function ChangesPanel({ state }: { state: WorkspaceState }) {
-  const {
-    d,
-    menuButton,
-    menu,
-    pick,
-    drag,
-    filter,
-    setFilter,
-    canStrip,
-    root,
-    patch,
-    visible,
-    limit,
-    select,
-    rename,
-    open,
-    view,
-    more,
-    total,
-    confirmAction,
-  } = state;
-
-  return (
-    <>
-      <section className="card left">
-        <div className="bar">
-          <h2>
-            <Files />
-            Staged files <span className="count">{d.items.length}</span>
-          </h2>
-          <div className="popup">
-            <button className="outlineBtn" onClick={menuButton("add")}>
-              <Plus />
-              Add files
-              <ChevronDown />
-            </button>
-            {menu === "add" && (
-              <aside>
-                <button onClick={() => pick()}>
-                  <FilePlus2 />
-                  Browse files
-                </button>
-                <button onClick={() => pick(true)}>
-                  <FolderOpen />
-                  Add folder
-                </button>
-              </aside>
-            )}
-          </div>
-        </div>
-        {d.items.length === 0 || drag ? (
-          <div className={"drop " + (drag ? "drag" : "")}>
-            <div className="signal" aria-hidden="true">
-              <svg viewBox="0 0 400 120" fill="none" stroke="currentColor">
-                <g strokeWidth="1.6" strokeLinecap="round">
-                  <path d="M0 60H400M40 25H99C120 25 118 60 142 60M87 60C111 60 103 96 130 96H152M400 99H304C279 99 287 60 258 60M247 23H271C295 23 293 60 317 60" />
-                  <path
-                    stroke="var(--track)"
-                    d="M88 60H315M99 25C120 25 118 60 142 60M258 60C287 60 279 99 304 99"
-                  />
-                </g>
-                <g fill="var(--card)" strokeWidth="2">
-                  <circle cx="62" cy="25" r="4" />
-                  <circle cx="152" cy="96" r="4" />
-                  <circle cx="251" cy="23" r="4" />
-                  <circle cx="354" cy="60" r="4" />
-                </g>
-                <g stroke="var(--track)" strokeWidth="2.5" fill="var(--card)">
-                  <circle cx="98" cy="60" r="6" />
-                  <circle cx="301" cy="60" r="6" />
-                </g>
-                <g fill="var(--track)" stroke="none">
-                  <circle cx="99" cy="25" r="4.5" />
-                  <circle cx="304" cy="99" r="4.5" />
-                </g>
-              </svg>
-              <img src={logo} alt="" />
-            </div>{" "}
-            <h3>{drag ? "Drop to add files" : "Drop files or folders here"}</h3>
-            <div className="browse">
-              <button className="outlineBtn" onClick={() => pick()}>
-                <FilePlus2 />
-                Browse files
-              </button>
-              <button className="outlineBtn" onClick={() => pick(true)}>
-                <FolderPlus />
-                Add folder
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            {(d.items.length > 6 || filter) && (
-              <label className="search mx-5 mt-2">
-                <Search />
-                <input
-                  placeholder="Filter staged files…"
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                />
-              </label>
-            )}
-            {canStrip && (
-              <button
-                className="mx-4 mt-3 text-xs"
-                onClick={() => {
-                  confirmAction(
-                    "Use folder contents",
-                    `Remove “${root}” from all staged paths? The files will go directly into the repository. Re-add the original folder to restore its paths.`,
-                    () => {
-                      patch({
-                        items: d.items.map((i) => ({
-                          ...i,
-                          path: i.path.slice(root.length),
-                        })),
-                      });
-                    },
-                  );
-                }}
-              >
-                <FolderOpen />
-                Use folder contents only
-              </button>
-            )}
-            <div className="list">
-              {visible.slice(0, limit).map((item) => (
-                <div className="row" key={item.path}>
-                  <button
-                    onClick={async () => {
-                      if(item.remove) return state.notify('Remove this staged deletion with × to keep the remote file.');
-                      select(item);
-                      rename(item.path);
-                      open("File details");
-                      view("");
-                      const text = await item.file.slice(0, 50000).text();
-                      view(text.includes("\0") ? "Binary file" : text);
-                    }}
-                  >
-                    <File />
-                    <span>{state.statuses&&`${state.statuses.get(item)} · `}{item.remove&&!state.statuses?'Delete · ':item.from?`${item.from} → `:''}{item.path}</span>
-                  </button>
-                  <small>{bytes(item.file.size)}</small>
-                  <button
-                    aria-label={(item.remove?'Unstage deletion of ':'Remove ') + item.path}
-                    onClick={() =>
-                      confirmAction(
-                        item.remove?'Unstage deletion':'Remove file',
-                        item.remove?`Keep ${item.path} in the repository?`:`Remove ${item.path} from this draft only? Add it again to restore it.`,
-                        () =>
-                          patch({ items: d.items.filter((i) => i !== item) }),
-                      )
-                    }
-                  >
-                    <X />
-                  </button>
-                </div>
-              ))}
-              {!visible.length && <p className="p-4">No matching files</p>}
-              {visible.length > limit && (
-                <button onClick={() => more(limit + 150)}>Load more</button>
-              )}
-            </div>
-            <div className="summary">
-              {bytes(total)} · {d.items.length} files
-              <button disabled={!!state.busy} onClick={state.checkStatus}>{state.statuses?'Recheck':'Check status'}</button>
-              <button onClick={() => open("Clear draft")}>Clear draft</button>
-            </div>
-          </>
-        )}
-      </section>
-    </>
-  );
+import {useState} from 'react';
+import {FolderOpen,FolderUp,Search,Undo2,Upload} from 'lucide-react';
+import {statusOf} from '../core/changes';
+import {nameOf,parentOf} from '../core/explorer';
+import type {Item} from '../core/draft';
+import {bytes,type WorkspaceState} from '../state/useWorkspace';
+import {DiffView} from './DiffView';
+import {Glyph} from './Icon';
+import {More} from './More';
+export function ChangesPanel({state:s}:{state:WorkspaceState}){
+  const {d,pick,filter,setFilter,canStrip,root,total,stage,statuses,accounts}=s;
+  const [limit,extend]=useState(80);
+  const shown=d.items.filter(i=>(i.path+' '+(i.from||'')).toLowerCase().includes(filter.trim().toLowerCase()));
+  const load=async(item:Item):Promise<[Blob,Blob]>=>{
+    if(item.base&&!accounts[d.provider])throw Error('Connect your account to compare with the branch.');
+    const before=item.base?await s.service(d.provider).readBlob(d.repo,item.base):new Blob();
+    return [before,item.remove?new Blob():item.file];
+  };
+  if(!d.items.length)return <section className="card changes"><div className="bar"><h2>Changes</h2></div>
+    <div className="blank"><Glyph path="" folder big/><h3>Nothing to send yet</h3><p>Edits, uploads and deletions collect here until you commit them.</p>
+      <div className="buttons"><button className="outlineBtn" onClick={()=>pick()}><Upload/>Upload files</button><button className="outlineBtn" onClick={()=>pick(true)}><FolderUp/>Upload folder</button></div>
+    </div></section>;
+  return <section className="card changes">
+    <div className="bar"><h2>Changes <span className="count">{d.items.length}</span></h2><div className="barEnd">
+      <button disabled={!!s.busy} onClick={s.checkStatus}>{statuses?'Check again':'Check against branch'}</button>
+      <button className="danger" onClick={()=>{s.explorer.current.close();stage([],'Cleared all changes');}}>Undo all</button>
+    </div></div>
+    {(d.items.length>6||filter)&&<label className="search"><Search/><input type="search" aria-label="Filter changes" placeholder="Filter changes" value={filter} onChange={e=>setFilter(e.target.value)}/></label>}
+    {canStrip&&<button className="strip" onClick={()=>stage(d.items.map(i=>({...i,path:i.path.slice(root.length)})),`Took files out of ${root}`)}><FolderOpen/>Put these at the top level, without “{root}”</button>}
+    <div className="changeList">
+      {shown.slice(0,limit).map(item=>{
+        const status=statusOf(item);
+        return <article key={item.path}>
+          <DiffView onError={s.expire} load={()=>load(item)} label={<>
+            <Glyph path={item.path}/>
+            <span className="name">{nameOf(item.path)}<small>{item.from?`from ${item.from}`:parentOf(item.path)||'Top level'}{!item.remove&&`, ${bytes(item.file.size)}`}</small></span>
+            <b data-status={status}>{statuses?.get(item)||status}</b>
+          </>}/>
+          <button title="Undo this change" aria-label={'Undo change to '+item.path} onClick={()=>{s.explorer.current.close();stage(d.items.filter(i=>i!==item),`Undid changes to ${nameOf(item.path)}`);}}><Undo2/></button>
+        </article>;
+      })}
+      {!shown.length&&<p className="hint">No changes match.</p>}
+      {shown.length>limit&&<More left={shown.length-limit} next={()=>extend(limit+150)}/>}
+    </div>
+    <p className="hint">{bytes(total)} to send. Open a row to compare it.</p>
+  </section>;
 }

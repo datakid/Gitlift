@@ -1,6 +1,6 @@
-import {useState} from 'react';
+import {useState,type ReactNode} from 'react';
 import {compareFiles} from '../core/plan';
-export function DiffView({label,load,onError}:{label:string;load:()=>Promise<[Blob,Blob]>;onError:(e:unknown)=>void}){
+export function DiffView({label,load,onError}:{label:ReactNode;load:()=>Promise<[Blob,Blob]>;onError:(e:unknown)=>void}){
   const [result,set]=useState<Awaited<ReturnType<typeof compareFiles>>>();
   const [status,report]=useState('');
   return <details className="delta" onToggle={async e=>{

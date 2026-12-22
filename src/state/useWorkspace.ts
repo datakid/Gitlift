@@ -4,6 +4,8 @@ import { useDraft } from "./useDraft";
 import { contents } from "../core/encode";
 import { inspect } from "../core/validate";
 import { filterItems } from "../core/ignore";
+import { put } from "../core/changes";
+import { nameOf } from "../core/explorer";
 import { type Item, type Draft } from "../core/draft";
 import { backup } from "../ui/files";
 import {plan,type Plan} from '../core/plan';
@@ -22,6 +24,14 @@ export type Page = 'Files'|'Changes'|'History'|'Branches';
 export type Step = { label: string; danger?: boolean; action: (value: string) => void };
 export type Pending = { text: string; field?: { label: string; value: string; optional?: boolean }; main: Step; other?: Step };
 
+export const idle = () => ({
+  dirty: false,
+  folder: '',
+  home: () => {},
+  close: () => {},
+  base: (_path: string): string | undefined => undefined,
+});
+
 export function useWorkspace() {
   const auth = useAccounts();
   const {
@@ -36,7 +46,7 @@ export function useWorkspace() {
     provider,
   } = auth;
   const draft = useDraft(choose);
-  const { d, patch, ready, log, update } = draft;
+  const { d, patch, ready, log, update, change, jump, trail } = draft;
   const [page, navigate] = useState<Page>('Files');
   const [pending, ask] = useState<Pending>();
   function prompt(title: string, next: Pending) {
@@ -71,8 +81,9 @@ export function useWorkspace() {
     [query, search] = useState(""),
     [error, warn] = useState(""),
     [drag, hover] = useState(false),
-    [note, say] = useState("");
-  const explorer=useRef({dirty:false,folder:'',home:()=>{}});
+    [note, say] = useState(""),
+    [undoable, offer] = useState(false);
+  const explorer=useRef(idle());
   function canLeaveEditor(){
     if(!explorer.current.dirty)return true;
     notify('Save your edits or go back to discard them first.');
@@ -107,8 +118,27 @@ export function useWorkspace() {
   const canStrip =
     d.items.length > 0 && d.items.every((i) => !i.remove && !i.from && !i.base && i.path.startsWith(root));
   const total = d.items.reduce((s, i) => s + i.file.size, 0);
-  function notify(text: string) {
+  function stage(items: Item[], label: string, extra = '') {
+    change(items, label);
+    notify(label + '.' + extra, true);
+  }
+  function travel(to: number) {
+    if (!canLeaveEditor()) return;
+    if (!jump(to)) return;
+    explorer.current.close();
+    say('');
+  }
+  const undo = () => travel(trail.at - 1);
+  const redo = () => travel(trail.at + 1);
+  function compose() {
+    if (!canLeaveEditor()) return;
+    open();
+    navigate('Changes');
+    window.setTimeout(() => message.current?.focus(), 60);
+  }
+  function notify(text: string, undo = false) {
     say(text);
+    offer(undo);
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => say(""), 5200);
   }
@@ -132,7 +162,13 @@ export function useWorkspace() {
   useEffect(() => {
     if (modal) {
       dialog.current?.showModal();
-      dialog.current?.querySelector<HTMLInputElement>(".search input")?.focus();
+      const field = dialog.current?.querySelector<HTMLInputElement>(".search input, input[data-field]");
+      field?.focus();
+      if (field?.dataset.field === "Path") {
+        const from = field.value.lastIndexOf("/") + 1;
+        const dot = field.value.lastIndexOf(".");
+        field.setSelectionRange(from, dot > from ? dot : field.value.length);
+      }
     } else dialog.current?.close();
   }, [modal]);
   useEffect(() => {
@@ -157,30 +193,18 @@ export function useWorkspace() {
       wait("");
     }
   }
-  async function add(items: Item[], onStaged?: () => void) {
+  async function add(items: Item[]) {
+    if (!items.length) return;
     setFilter("");
     const valid = await filterItems(items);
-    if(onStaged && valid.length !== items.length) throw Error('Private or ignored paths cannot be staged.');
-    const map = new Map(d.items.map((i) => [i.path, i]));
-    let replaced = 0;
-    for (const i of valid) {
-      if (map.has(i.path)) replaced++;
-      map.set(i.path, i);
-    }
-    const apply = () => {
-      patch({ items: [...map.values()] });
-      onStaged?.();
-      notify(
-        `${valid.length} ${valid.length === 1 ? 'file' : 'files'} added to your changes${replaced ? `, ${replaced} replaced` : ""}${items.length > valid.length ? `. Skipped ${items.length - valid.length} private or excluded entries.` : ""}`,
-      );
-    };
-    if (replaced) {
-      confirmAction(
-        "Replace staged files",
-        `${replaced} matching ${replaced === 1 ? "path" : "paths"} will be replaced in your local draft. Re-add the original files to undo this. Nothing will be pushed.`,
-        apply,
-      );
-    } else apply();
+    if (!valid.length) throw Error('Those files are private or excluded, so nothing was added.');
+    const skipped = items.length - valid.length;
+    stage(
+      put(d.items, valid),
+      valid.length === 1 ? 'Uploaded ' + nameOf(valid[0].path) : `Uploaded ${valid.length} files`,
+      skipped ? ` Skipped ${skipped} private or excluded.` : '',
+    );
+    if (!accounts[d.provider] || !d.repo) navigate('Changes');
   }
   function pick(dir = false) {
     open();
@@ -223,8 +247,7 @@ export function useWorkspace() {
       if (!t.branch) return branch(t);
     }
     if (!statusOnly&&!d.message.trim()) {
-      open();
-      message.current?.focus();
+      compose();
       return notify("Write a short description of your changes.");
     }
     if(!statusOnly)open("Review push");
@@ -348,11 +371,10 @@ export function useWorkspace() {
       "Write commit message",
       "git commit -m",
       mod + " M",
-      () => {
-        open();
-        message.current?.focus();
-      },
+      compose,
     ],
+    ["Undo last step", "", mod + " Z", () => { open(); undo(); }],
+    ["Redo step", "", mod + " ⇧ Z", () => { open(); redo(); }],
     ["Review & push", "git push", mod + " ↵", prepare],
     ["Push history", "git log", "", () => open("Push history")],
     ["Export session", "", mod + " S", exportDraft],
@@ -393,6 +415,7 @@ export function useWorkspace() {
         return;
       }
       if (modal) return;
+      if (k === "z" && (e.target as Element).closest?.('textarea,input:not([type=checkbox])')) return;
       const cmd = commands.find(
         (c) =>
           c[2] ===
@@ -422,6 +445,7 @@ export function useWorkspace() {
     ...draft,
     ...auth,
     explorer,canLeaveEditor,page,navigate,prompt,commitNow,
+    stage,travel,undo,redo,undoable,
     mod,
     themes,
     hosts,

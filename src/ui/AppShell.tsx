@@ -27,8 +27,11 @@ export function AppShell({ state }: { state: WorkspaceState }) {
     error,
   } = state;
   const place = (items: Item[]) => {
-    const dir = state.explorer.current.folder;
-    return dir ? items.map((i) => ({ ...i, path: dir + "/" + i.path })) : items;
+    const { folder: dir, base } = state.explorer.current;
+    return items.map((i) => {
+      const path = dir ? dir + "/" + i.path : i.path;
+      return { ...i, path, base: base(path) };
+    });
   };
 
   return (
@@ -45,7 +48,7 @@ export function AppShell({ state }: { state: WorkspaceState }) {
         onDrop={(e) => {
           e.preventDefault();
           hover(false);
-          if (!modal)
+          if (!modal && state.canLeaveEditor())
             run("Reading files", async () =>
               add(place(await dropped(e.dataTransfer))),
             );

@@ -1,206 +1,266 @@
-import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
-import {Folder,FileText,RefreshCw,Trash2,RotateCcw,FolderOpen,Download} from 'lucide-react';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {BookMarked,ChevronDown,ChevronRight,FilePlus2,FolderPlus,FolderSync,FolderUp,LayoutGrid,List,PencilLine,Plus,RefreshCw,Search,Trash2,Upload,X} from 'lucide-react';
 import {allowed} from '../core/path';
-import {collect,deletions,directory,editable,keyOf,occupied,replacement} from '../core/explorer';
-import {filterItems} from '../core/ignore';
+import {drop,put,shift} from '../core/changes';
+import {text} from '../core/diff';
+import {pool} from '../core/pool';
+import {arrange,collect,deletions,directory,group,keyOf,listing,nameOf,occupied,parentOf,replacement,search,within,type Row,type Sort} from '../core/explorer';
+import type {Item} from '../core/draft';
 import type {Entry} from '../providers/types';
-import type {WorkspaceState} from '../state/useWorkspace';
-import {Timeline} from './Timeline';
-import {Branches} from './Branches';
-import {ChangesPanel} from './ChangesPanel';
-const Editor=lazy(()=>import('./Editor'));
+import {idle,type WorkspaceState} from '../state/useWorkspace';
+import {FileList} from './FileList';
+import {Glyph,Mark} from './Icon';
+import {Steps} from './Steps';
+import {Viewer,type Opened} from './Viewer';
+import {saveFile} from './files';
 export type Props={state:WorkspaceState};
-type Directory={path:string;rows:Entry[]};
-type Page='Changes'|'Repository'|'Trash'|'Branches & proposals'|'Commit history';
-const nameOf=(path:string)=>path.split('/').pop()||path;
+type Target=Pick<Row,'path'|'folder'|'entry'|'item'>;
+const count=(n:number,word='file')=>`${n} ${word}${n===1?'':'s'}`;
 
 export function RepositoryBrowser({state:s}:Props){
   const {provider,repo,branch}=s.d;
-  const [page,navigate]=useState<Page>('Changes');
-  const scope=JSON.stringify([provider,repo,branch,s.accounts[provider]?.user,s.revision]);
-  return <Explorer key={scope} state={s} page={page} navigate={navigate}/>;
+  const user=s.accounts[provider];
+  if(!user||!repo||!branch)return <Start state={s}/>;
+  return <Explorer key={JSON.stringify([provider,repo,branch,user.user])} state={s}/>;
 }
 
-function Explorer({state:s,page,navigate}:Props&{page:Page;navigate:(page:Page)=>void}){
-  const {d,refresh,accounts,service,run,confirmAction,add,notify}=s;
-  const {provider,repo,branch}=d;
-  const user=accounts[provider];
-  const connected=!!(user&&repo&&branch);
-  const [stack,setStack]=useState<Directory[]>([]);
-  const [root,head]=useState('');
+function Start({state:s}:Props){
+  const {d,hosts,accounts,connect,repository,pick,navigate}=s;
+  const user=accounts[d.provider];
+  return <section className="start">
+    <div className="startText">
+      <h1>Your repository, as easy as a folder</h1>
+      <p>Open a file and edit it. Rename, delete or upload. Step back through everything you did, then send it as one commit.</p>
+      {user?<div className="buttons">
+        <button className="primary" onClick={()=>d.repo?s.branch():repository()}><BookMarked/>{d.repo?'Choose a branch':'Choose a repository'}</button>
+        <span>Connected to {d.provider} as {user.user}</span>
+      </div>:<div className="hosts">{hosts.map(host=><button key={host} className="outlineBtn" onClick={()=>connect(host,true)}><Mark name={host}/>{`Open from ${host}`}</button>)}</div>}
+      <p className="aside">{d.items.length>0?<>You have {count(d.items.length,'change')} waiting. <button className="link" onClick={()=>navigate('Changes')}>See them</button></>:<>Nothing to edit yet? <button className="link" onClick={()=>pick()}>Upload files</button> first and pick a repository later.</>}</p>
+    </div>
+    <div className="sample" aria-hidden="true">
+      <div className="sampleFiles">
+        {([['src',true],['docs',true],['index.html',false],['README.md',false],['hero.png',false],['styles.css',false]] as [string,boolean][]).map(([name,folder])=><span key={name}><Glyph path={name} folder={folder} big/>{name}</span>)}
+      </div>
+      <ol className="sampleSteps"><li>Edited README.md</li><li>Uploaded hero.png</li><li>Deleted old.css</li></ol>
+    </div>
+  </section>;
+}
+
+function Explorer({state:s}:Props){
+  const {d,service,run,notify,stage,prompt,confirmAction,explorer,page,revision,refresh,menu,menuButton,toggle}=s;
+  const {provider,repo,branch,items}=d;
+  const api=service(provider);
+  const tree=useRef(new Map<string,Entry[]>());
+  const [dirs,setDirs]=useState<Map<string,Entry[]>>();
+  const [root,setRoot]=useState('');
+  const [whole,setWhole]=useState(true);
   const [error,warn]=useState('');
-  const [file,view]=useState<{entry:Entry;blob:Blob}>();
-  const [path,rename]=useState('');
+  const [dir,enter]=useState('');
+  const [file,show]=useState<Opened>();
   const [dirty,edit]=useState(false);
-  const [trash,bin]=useState(new Map<string,Entry>());
-  const [selection,select]=useState(new Set<string>());
-  const [query,search]=useState('');
-  const [limit,more]=useState(150);
-  const picker=useRef<HTMLInputElement>(null);
-  const cache=useRef(new Map<string,Entry[]>());
-  const blocked=useMemo(()=>occupied(d.items),[d.items]);
-  const removed=useMemo(()=>new Set(d.items.filter(i=>i.remove||i.from).map(i=>i.from||i.path)),[d.items]);
-  const current=stack[stack.length-1];
-  const inTrash=page==='Trash';
-  const rows=useMemo(()=>{
-    if(inTrash)return [...trash.values()];
-    function visible(e:Entry):boolean{
-      if(trash.has(e.path)||removed.has(e.path))return false;
-      const children=directory(e)&&cache.current.get(e.path);
-      return !children||!children.length||children.some(visible);
-    }
-    return (current?.rows||[]).filter(visible);
-  },[inTrash,current,trash,removed]);
-  const shown=rows.filter(e=>(inTrash?e.path:nameOf(e.path)).toLowerCase().includes(query.trim().toLowerCase()));
-  const eligible=(e:Entry)=>inTrash||(!blocked.has(keyOf(e.path))&&(editable(e)||directory(e)&&allowed(e.path)));
-  const choices=shown.filter(eligible);
-  const selected=choices.filter(e=>selection.has(e.path));
-  const targets=selected.length?selected:shown;
+  const [selection,choose]=useState(new Set<string>());
+  const [query,type]=useState('');
+  const [sort,order]=useState<Sort>({by:'name',down:false});
+  const [view,display]=useState(()=>{try{return localStorage.getItem('lift-view')==='grid'?'grid':'list';}catch{return 'list';}});
+  const project=useRef<HTMLInputElement>(null);
+  const rows=useMemo(()=>dirs?arrange(query.trim()?search(dirs,items,query):listing(dir,dirs.get(dir)||[],items),sort):[],[dirs,dir,items,query,sort]);
+  const picked=rows.filter(row=>selection.has(row.path)&&row.status!=='Deleted');
+  const lookup=(path:string)=>tree.current.get(parentOf(path))?.find(entry=>entry.path===path);
+  const close=()=>{show(undefined);edit(false);};
+  const reset=()=>{choose(new Set());type('');};
+  const guard=(action:()=>void)=>dirty?confirmAction('Discard edits','You have edits that are not saved. Leave this file without them?',action):action();
+
   useEffect(()=>{
-    s.explorer.current={dirty,trash:trash.size};
-    return ()=>{s.explorer.current={dirty:false,trash:0};};
-  },[dirty,trash,s.explorer]);
-  const reset=()=>{select(new Set());search('');more(150);};
-  const closeFile=()=>{view(undefined);edit(false);};
-  const guard=(action:()=>void)=>dirty?confirmAction('Discard edits','Leave this file without staging your edits?',action):action();
-  const go=(next:Page)=>guard(()=>{reset();closeFile();navigate(next);});
+    explorer.current={dirty,folder:page==='Files'?dir:'',home:()=>{close();reset();enter('');},close,base:path=>lookup(path)?.sha};
+  });
+  useEffect(()=>()=>{explorer.current=idle();},[explorer]);
   useEffect(()=>{
     let active=true;
-    if(connected){
-      const api=service(provider);
-      api.head(repo,branch).then(async sha=>{
-        const rows=sha?await api.tree(repo,sha):[];
-        if(active){head(sha||'');setStack([{path:'',rows}]);}
-      }).catch(e=>{if(active){s.expire(e);warn(e.message);}});
-    }
+    warn('');close();choose(new Set());
+    (async()=>{
+      const sha=await api.head(repo,branch);
+      const all=sha?await api.all(repo,sha):[];
+      const found=all?group(all):new Map([['',await api.tree(repo,sha!)]]);
+      if(!active)return;
+      tree.current=found;
+      setDirs(found);setRoot(sha||'');setWhole(!!all);
+      enter(old=>all&&found.has(old)?old:'');
+    })().catch(e=>{if(active){s.expire(e);warn(e instanceof Error?e.message:'Could not open the repository.');}});
     return ()=>{active=false;};
-  },[user,repo,branch,provider]);
+  },[provider,repo,branch,revision]);
   useEffect(()=>{
     if(!dirty)return;
     const leave=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true;};
     window.addEventListener('beforeunload',leave);
     return ()=>window.removeEventListener('beforeunload',leave);
   },[dirty]);
-  useEffect(()=>{
-    if(!connected&&page!=='Changes'||d.mirror&&page!=='Changes'&&page!=='Repository'&&page!=='Trash'||inTrash&&!trash.size)navigate('Repository');
-  },[connected,d.mirror,page,trash,navigate,inTrash]);
+
   async function read(entry:Entry){
-    const found=cache.current.get(entry.path);
-    if(found)return found;
-    const api=service(provider);
-    const children=await api.tree(repo,api.child(entry,root),entry.path);
-    cache.current.set(entry.path,children);
-    return children;
+    const hit=tree.current.get(entry.path);
+    if(hit)return hit;
+    if(whole)return [];
+    const found=await api.tree(repo,api.child(entry,root),entry.path);
+    tree.current=new Map(tree.current).set(entry.path,found);
+    setDirs(tree.current);
+    return found;
   }
-  function open(entry:Entry){
-    void run('Opening '+entry.path,async()=>{
-      if(directory(entry)){
-        const rows=await read(entry);
-        setStack([...stack,{path:entry.path,rows}]);reset();
-      }else{
-        const staged=d.items.find(i=>i.path===entry.path);
-        const blob=staged?.file||await service(provider).readBlob(repo,entry.sha);
-        rename(entry.path);view({entry,blob});
-      }
+  function visit(path:string){
+    const entry=lookup(path);
+    const go=()=>{enter(path);reset();};
+    if(whole||!entry||tree.current.has(path))go();
+    else void run('Opening '+nameOf(path),async()=>{await read(entry);go();});
+  }
+  async function present(path:string,blob:Blob,entry?:Entry){
+    const content=await text(blob).catch(()=>undefined);
+    edit(false);
+    show({path,blob,entry,editable:content!==undefined,pointer:!!content?.startsWith('version https://git-lfs.github.com/spec/')});
+  }
+  const load=async(path:string)=>{
+    const item=items.find(i=>i.path===path&&!i.remove);
+    if(item)return item.file;
+    const entry=lookup(path);
+    if(!entry)throw Error('This file is no longer here. Refresh and try again.');
+    return api.readBlob(repo,entry.sha);
+  };
+  function open(row:Row){
+    if(row.folder)return visit(row.path);
+    if(row.status==='Deleted')return notify(row.item?.from?`This file moved to ${row.item.path}.`:'This file is set to be deleted. Undo that to open it.');
+    void run('Opening '+row.name,async()=>present(row.path,await load(row.path),row.entry));
+  }
+  function verify(path:string){
+    if(!allowed(path))throw Error('That name is private or not allowed. Try another one.');
+    const key=keyOf(path);
+    if(items.some(i=>keyOf(i.path)===key||i.from&&keyOf(i.from)===key)||tree.current.get(parentOf(path))?.some(e=>keyOf(e.path)===key))throw Error(`${nameOf(path)} is already used here.`);
+    for(let parent=parentOf(path);parent;parent=parentOf(parent)){
+      const entry=lookup(parent);
+      if(entry&&!directory(entry)||items.some(i=>i.path===parent))throw Error(`${parent} is a file, not a folder.`);
+    }
+  }
+  async function inside(targets:Target[]){
+    const entries=targets.flatMap(t=>t.entry&&!t.item?[t.entry]:[]);
+    const {files,skipped}=await collect(entries,read,occupied(items));
+    const own=items.filter(i=>!i.remove&&targets.some(t=>within(i.path,t.path)));
+    const seen=items.flatMap(i=>i.from?[i.path,i.from]:[i.path]).filter(path=>lookup(path)&&targets.some(t=>path.startsWith(t.path+'/')));
+    return {paths:[...new Set([...own.map(i=>i.path),...files.keys()])],left:Math.max(0,skipped-seen.length)};
+  }
+  function remove(targets:Target[]){
+    void run('Deleting',async()=>{
+      const {paths,left}=await inside(targets);
+      if(!paths.length)throw Error('Nothing here can be deleted.');
+      const [first]=targets;
+      const label=targets.length>1?`Deleted ${count(paths.length)}`:`Deleted ${nameOf(first.path)}${first.folder?` and ${count(paths.length)} inside`:''}`;
+      stage(drop(items,paths,path=>lookup(path)?.sha),label,left?` ${count(left,'protected file')} kept.`:'');
+      choose(new Set());close();
     });
   }
-  function move(entries:Entry[]){
-    void run('Moving to Trash',async()=>{
-      const {files,skipped}=await collect(entries,read,blocked);
-      const next=new Map(trash);
-      for(const [path,entry] of files)next.set(path,entry);
-      bin(next);closeFile();select(new Set());
-      notify(`${next.size-trash.size} moved to Trash. Nothing staged.${skipped?` ${skipped} staged or protected entries skipped.`:''}`);
-    });
-  }
-  function restore(entries:Entry[]){
-    const next=new Map(trash);
-    for(const entry of entries)next.delete(entry.path);
-    bin(next);select(new Set());
-    if(!next.size){reset();navigate('Repository');}else if(entries.length===shown.length)reset();
-    notify(`${entries.length} restored. No remote changes.`);
-  }
-  function stageTrash(){
-    const entries=targets;
-    const conflict=entries.find(i=>blocked.has(keyOf(i.path)));
-    if(conflict)return notify(`Restore ${conflict.path} from Trash first. A change is already staged there.`);
-    const scope=d.mirror?'all selected destinations':`${repo} · ${branch}`;
-    confirmAction('Stage deletions',`Stage ${entries.length} deletions for ${scope}? You can still unstage them in Changes before pushing.`,()=>{
-      void run('Staging deletions',async()=>{
-        const items=deletions(new Map(entries.map(e=>[e.path,e])));
-        const all=[...d.items,...items];
-        if((await filterItems(all)).length!==all.length)throw Error('Ignored paths found. Restore those files before staging.');
-        const next=new Map(trash);
-        for(const e of entries)next.delete(e.path);
-        s.patch({items:all});bin(next);s.setFilter('');go('Changes');notify(`${items.length} deletions staged.`);
+  function rename(target:Target){
+    const {path,folder}=target;
+    prompt('Rename or move',{text:'Change the name, or change the folders in front of it to move it.',field:{label:'Path',value:path},main:{label:'Save',action:value=>{
+      const to=value.trim().replace(/^\/+|\/+$/g,'');
+      if(to===path)return;
+      void run('Moving '+nameOf(path),async()=>{
+        if(folder&&within(to,path))throw Error('A folder cannot go inside itself.');
+        const {paths,left}=folder?await inside([target]):{paths:[path],left:0};
+        if(!paths.length||left)throw Error('This folder has protected files, so it cannot be moved here.');
+        if(paths.length>200)throw Error('Move folders of up to 200 files at a time.');
+        const place=(from:string)=>to+from.slice(path.length);
+        const original=folder?undefined:items.find(i=>i.path===path)?.from;
+        for(const from of paths)if(place(from)!==original)verify(place(from));
+        const blobs:Blob[]=[];
+        await pool(paths,4,async(from,i)=>{blobs[i]=await load(from);});
+        const next=paths.reduce((list,from,i)=>shift(list,from,place(from),blobs[i],lookup(from)?.sha),items);
+        stage(next,parentOf(to)===parentOf(path)?`Renamed ${nameOf(path)} to ${nameOf(to)}`:`Moved ${nameOf(path)} to ${parentOf(to)||'the top level'}`);
+        choose(new Set());
+        if(file)await present(to,blobs[0]);
       });
-    });
+    }}});
   }
-  function replace(files:File[]){
+  function create(folder:boolean){
+    toggle('');
+    prompt(folder?'New folder':'New file',{text:folder?'Git keeps a folder once it has a file in it, so add one after this.':`It will be created in ${dir||'the top level'}.`,field:{label:'Name',value:''},main:{label:'Create',action:value=>{
+      const name=value.trim().replace(/^\/+|\/+$/g,'');
+      const path=dir?dir+'/'+name:name;
+      void run('Creating '+name,async()=>{
+        verify(path);
+        if(folder)return visit(path);
+        const blob=new Blob(['']);
+        stage(put(items,[{path,file:blob}]),'Created '+nameOf(path));
+        reset();
+        await present(path,blob);
+      });
+    }}});
+  }
+  function save(blob:Blob,now?:boolean){
+    if(!file)return;
+    const {path,entry}=file;
+    const next=put(items,[{path,file:blob,base:entry?.sha}]);
+    stage(next,'Edited '+nameOf(path));
+    edit(false);
+    if(now)commit(next,path);
+  }
+  function commit(next:Item[],path:string){
+    prompt('Commit now',{text:`Sends only ${nameOf(path)} to ${branch}. Your other changes stay here.`,field:{label:'Commit message',value:'Update '+path},main:{label:'Commit to '+branch,action:value=>void run('Committing',()=>s.commitNow(next.filter(i=>i.path===path),value,next.filter(i=>i.path!==path)))}});
+  }
+  function swap(files:File[]){
     if(!files.length)return;
-    void run('Comparing project folders',async()=>{
-      const incoming=files.map(file=>({path:file.webkitRelativePath.split('/').slice(1).join('/'),file}));
-      const remote=await collect(stack[0].rows,read,blocked);
+    void run('Comparing folders',async()=>{
+      const incoming=files.map(f=>({path:f.webkitRelativePath.split('/').slice(1).join('/'),file:f}));
+      const remote=await collect(tree.current.get('')||[],read,new Set());
       const result=await replacement(remote.files,incoming);
-      const kept=remote.files.size-result.trash.size-result.changes.filter(i=>i.base).length+remote.skipped;
-      confirmAction('Stage folder',`Stage ${result.changes.length} files at the root of ${repo} · ${branch} without the outer folder. ${result.skipped} uploads skipped. ${result.trash.size} unmatched files will go to Trash, not staging. ${kept} other entries stay untouched. Nothing is pushed.`,()=>{
-        s.patch({items:result.changes});s.setFilter('');bin(result.trash);reset();navigate(result.trash.size?'Trash':'Changes');
-      });
+      confirmAction('Replace project',`${count(result.changes.length)} from your folder will take over ${repo}, and ${count(result.trash.size)} not in it will be deleted. This replaces your current changes. You can undo it, and nothing is sent yet.`,()=>stage([...result.changes,...deletions(result.trash)],'Replaced the project'));
     });
   }
-  const tabs:Page[]=['Changes','Repository'];
-  if(trash.size)tabs.push('Trash');
-  if(connected&&!d.mirror)tabs.push('Branches & proposals','Commit history');
-  const target=file?.entry.path||'';
-  const occupiedFile=blocked.has(keyOf(target));
-  const back=()=>guard(()=>{if(file)closeFile();else if(inTrash)go('Repository');else{setStack(stack.slice(0,-1));reset();}});
-  return <div className="explorer">
-    <div className="tools">
-      {tabs.map(tab=><button key={tab} aria-pressed={page===tab} onClick={()=>tab!==page&&go(tab)}>{tab}{tab==='Trash'&&` (${trash.size})`}</button>)}
-      {connected&&<button aria-label="Refresh" onClick={()=>guard(()=>trash.size?confirmAction('Refresh repository','Clear local Trash and reload the branch? Staged changes stay intact.',()=>refresh(n=>n+1)):refresh(n=>n+1))}><RefreshCw/></button>}
-    </div>
-    {page==='Changes'||s.drag&&!file?<ChangesPanel state={s}/>:<section className="card tree">
-      <div className="bar"><h2>{inTrash?'Trash':repo||'Repository'} {branch&&`· ${branch}`}</h2>{(inTrash||page==='Repository'&&(stack.length>1||file))&&<button onClick={back}>← Back</button>}</div>
-      {!connected?<button className="outlineBtn m-5" onClick={()=>s.repository()}>Select repository</button>:page==='Commit history'?<Timeline state={s}/>:page==='Branches & proposals'?<Branches state={s}/>:error?<p className="p-5">{error}</p>:!current?<p className="p-5">Reading branch…</p>:file?<div className="p-5 grid gap-3 min-w-0">
-        <strong>{target} · {file.blob.size} bytes{dirty?' · Unsaved':''}</strong>
-        <Suspense fallback="Loading editor…"><Editor file={file.blob} dirty={edit} save={blob=>{
-          const staged=d.items.find(i=>i.path===target);
-          if(staged&&staged.file!==file.blob)return notify('Staged version changed. Reopen this file.');
-          void run('Staging edits',()=>add([{...staged,path:target,file:blob,base:staged?.base||file.entry.sha}],()=>{closeFile();navigate('Changes');}));
-        }}/></Suspense>
-        <div className="tools">
-          <button onClick={()=>{const a=document.createElement('a');a.href=URL.createObjectURL(file.blob);a.download=nameOf(target);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);}}><Download/>Download{dirty?' original':''}</button>
-          <button disabled={occupiedFile} onClick={()=>guard(()=>move([file.entry]))}><Trash2/>Move to Trash</button>
+  const arrangeAs=(next:string)=>{display(next);try{localStorage.setItem('lift-view',next);}catch{return;}};
+  const trailOf=dir?dir.split('/').map((name,i,all)=>({name,path:all.slice(0,i+1).join('/')})):[];
+  const latest=file&&(items.find(i=>i.path===file.path&&!i.remove)?.file||file.blob);
+
+  return <div className="explorer" data-rail={items.length>0||s.trail.steps.length>0}>
+    {file&&latest?<div className="card"><Viewer key={file.path} file={file} latest={latest} dirty={dirty} direct={!d.mirror} edit={edit} back={()=>guard(close)} save={save}
+      replace={next=>guard(()=>void run('Replacing',async()=>{
+        stage(put(items,[{path:file.path,file:next,base:file.entry?.sha}]),'Replaced '+nameOf(file.path));
+        await present(file.path,next,file.entry);
+      }))}
+      rename={()=>rename({path:file.path,folder:false,entry:file.entry})}
+      remove={()=>guard(()=>remove([{path:file.path,folder:false,entry:file.entry,item:items.find(i=>i.path===file.path)}]))}/></div>
+    :<section className="card">
+      {picked.length>0?<div className="bar picking">
+        <button aria-label="Clear selection" title="Clear selection" onClick={()=>choose(new Set())}><X/></button>
+        <strong>{picked.length} selected</strong>
+        <div className="barEnd">
+          {picked.length===1&&<button onClick={()=>rename(picked[0])}><PencilLine/>Rename</button>}
+          <button className="danger" onClick={()=>remove(picked)}><Trash2/>Delete</button>
         </div>
-        <details><summary>Rename or move</summary><label>New path<input value={path} onChange={e=>rename(e.target.value)}/></label>
-          <button className="outlineBtn" disabled={dirty||occupiedFile||!allowed(path)||keyOf(path)===keyOf(target)||blocked.has(keyOf(path))||trash.has(path)} onClick={()=>confirmAction('Stage rename',`Write ${path} and remove ${target} after review.`,()=>void run('Staging rename',()=>add([{path,from:target,file:file.blob,base:file.entry.sha}],()=>go('Changes'))))}>Stage rename</button>
-        </details>
-      </div>:<>
-        <div className="browse">
-          {inTrash?<p>Local only. Restore files or stage deletions before switching branches or reloading.</p>:<div className="tools">{stack.map((dir,i)=><button key={dir.path} onClick={()=>{setStack(stack.slice(0,i+1));reset();}}>{i?'/ '+nameOf(dir.path):'Root'}</button>)}</div>}
-          <input type="search" value={query} aria-label="Filter files" placeholder={inTrash?'Filter Trash':'Filter this folder'} onChange={e=>{search(e.target.value);select(new Set());more(150);}}/>
-          <div className="tools">
-            <button disabled={!choices.length} onClick={()=>select(new Set(selected.length===choices.length?[]:choices.map(e=>e.path)))}>{selected.length&&selected.length===choices.length?'Deselect all':'Select all'} ({choices.length})</button>
-            {inTrash?<><button disabled={!targets.length} onClick={()=>restore(targets)}><RotateCcw/>{selected.length||query?`Restore ${targets.length}`:'Restore all'}</button><button disabled={!targets.length} className="outlineBtn" onClick={stageTrash}>Stage {targets.length} {targets.length===1?'deletion':'deletions'}</button></>:selected.length?<button onClick={()=>move(selected)}><Trash2/>Move {selected.length} to Trash</button>:stack.length===1&&!d.mirror&&<>
-              <input type="file" multiple hidden {...{webkitdirectory:''}} ref={picker} onChange={e=>{replace(Array.from(e.target.files||[]));e.target.value='';}}/>
-              <button onClick={()=>d.items.length||trash.size?notify('Start with empty Changes and Trash to replace a project.'):picker.current?.click()}><FolderOpen/>Replace project</button>
-            </>}
+      </div>:<div className="bar">
+        <div className="crumbs">
+          <button title="Top level" onClick={()=>visit('')} aria-current={dir?undefined:'page'}>{nameOf(repo)}</button>
+          {trailOf.map(({name,path})=><span key={path}><ChevronRight/><button aria-current={path===dir?'page':undefined} onClick={()=>visit(path)}>{name}</button></span>)}
+        </div>
+        <div className="barEnd">
+          <button aria-label="Refresh" title="Refresh" onClick={()=>refresh(n=>n+1)}><RefreshCw/></button>
+          <button aria-label={view==='grid'?'Show as list':'Show as grid'} title={view==='grid'?'Show as list':'Show as grid'} onClick={()=>arrangeAs(view==='grid'?'list':'grid')}>{view==='grid'?<List/>:<LayoutGrid/>}</button>
+          <div className="popup">
+            <button className="outlineBtn" onClick={menuButton('new')}><Plus/>New</button>
+            {menu==='new'&&<aside><button onClick={()=>create(false)}><FilePlus2/>File</button><button onClick={()=>create(true)}><FolderPlus/>Folder</button></aside>}
+          </div>
+          <div className="popup">
+            <button className="primary" onClick={menuButton('upload')}><Upload/>Upload<ChevronDown/></button>
+            {menu==='upload'&&<aside>
+              <button onClick={()=>s.pick()}><Upload/>Upload files</button>
+              <button onClick={()=>s.pick(true)}><FolderUp/>Upload folder</button>
+              {!dir&&!d.mirror&&<button onClick={()=>{toggle('');project.current?.click();}}><FolderSync/>Replace project</button>}
+            </aside>}
           </div>
         </div>
-        <div className="directory" key={page+current.path+query} onKeyDown={e=>{if(e.key==='Delete'&&!inTrash&&selected.length){e.preventDefault();move(selected);}}}>
-          {!shown.length&&<p>{query?'No matching files.':'No files here.'}</p>}
-          {shown.slice(0,limit).map(entry=>{
-            const {path}=entry;
-            const toggle=()=>{const next=new Set(selection);if(next.has(path))next.delete(path);else next.add(path);select(next);};
-            return <div className="entry" key={path}>
-              <input type="checkbox" disabled={!eligible(entry)} checked={selection.has(path)} aria-label={'Select '+path} onChange={toggle}/>
-              <button disabled={!inTrash&&!(directory(entry)||editable(entry))} onClick={()=>inTrash?toggle():open(entry)}>{directory(entry)?<Folder/>:<FileText/>}{inTrash?path:nameOf(path)}{blocked.has(keyOf(path))&&<small>Staged</small>}</button>
-              <button disabled={!eligible(entry)} title={inTrash?'Restore':'Move to Trash'} aria-label={(inTrash?'Restore ':'Move to Trash ')+path} onClick={()=>inTrash?restore([entry]):move([entry])}>{inTrash?<RotateCcw/>:<Trash2/>}</button>
-            </div>;
-          })}
-          {shown.length>limit&&<button onClick={()=>more(limit+150)}>Show more ({shown.length-limit})</button>}
-        </div>
-      </>}
+      </div>}
+      <label className="search"><Search/><input type="search" value={query} aria-label="Find files" placeholder={whole?'Find a file in any folder':'Find in opened folders'} onChange={e=>{type(e.target.value);choose(new Set());}}/></label>
+      <input ref={project} type="file" multiple hidden {...{webkitdirectory:''}} onChange={e=>{const files=Array.from(e.target.files||[]);e.target.value='';swap(files);}}/>
+      {error?<div className="blank"><h3>Could not open this repository</h3><p>{error}</p><button className="outlineBtn" onClick={()=>refresh(n=>n+1)}><RefreshCw/>Try again</button></div>
+      :!dirs?<div className="loading" role="status" aria-label="Opening repository">{[62,40,74,51,33].map(width=><i key={width} style={{width:width+'%'}}/>)}</div>
+      :!rows.length?<div className="blank"><Glyph path="" folder big/><h3>{query.trim()?'No files match':dir?'This folder is empty':'This repository is empty'}</h3><p>{query.trim()?'Try part of a file or folder name.':'Drop files here, or use New and Upload above.'}</p></div>
+      :<FileList key={dir+view} rows={rows} view={view} flat={!!query.trim()} selection={selection} sort={sort} choose={choose} order={order} open={open} rename={rename} remove={remove}
+        undo={row=>stage(items.filter(i=>i!==row.item),`Undid changes to ${row.name}`)}
+        fetch={row=>void run('Downloading '+row.name,async()=>saveFile(await load(row.path),row.name))}/>}
     </section>}
+    <Steps state={s} review/>
   </div>;
 }
