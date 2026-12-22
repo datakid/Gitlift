@@ -5,27 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="referrer" content="no-referrer" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://gitlab.com/api/v4/ https://gitlab.com/oauth/token https://codeberg.org/api/v1/; img-src 'self' data: blob:; media-src blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'" />
-    <link rel="icon" type="image/svg+xml" href="./public/lift.svg" />
-    <link rel="apple-touch-icon" href="./public/apple-touch-icon.png" />
-    <link rel="manifest" href="./public/site.webmanifest" />
-    <meta name="theme-color" media="(prefers-color-scheme:light)" content="#e8ebf7" />
-    <meta name="theme-color" media="(prefers-color-scheme:dark)" content="#0a0d1c" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+CiAgPHN0eWxlPkBtZWRpYShwcmVmZXJzLWNvbG9yLXNjaGVtZTpkYXJrKXsuYmd7ZmlsbDojZTJlOGYwfS5saW5le3N0cm9rZTojMGYxNzJhfS50aXB7ZmlsbDojMDU5NjY5fX08L3N0eWxlPgogIDxyZWN0IGNsYXNzPSJiZyIgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iOCIgZmlsbD0iIzBmMTcyYSIvPgogIDxnIGNsYXNzPSJsaW5lIiBmaWxsPSJub25lIiBzdHJva2U9IiNmOGZhZmMiIHN0cm9rZS13aWR0aD0iMy4yIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHBhdGggZD0iTTExIDIwVjYuM001LjggMTEuNSAxMSA2LjNsNS4yIDUuMk0xMSAyMGMyLjUtNSAxMi0xLjIgMTItMTAiLz4KICAgIDxjaXJjbGUgY3g9IjExIiBjeT0iMjMuNCIgcj0iMy4zIi8+CiAgPC9nPgogIDxjaXJjbGUgY2xhc3M9InRpcCIgY3g9IjIzIiBjeT0iOS43IiByPSIzLjgiIGZpbGw9IiMzNGQzOTkiLz4KPC9zdmc+Cg==" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./site.webmanifest" />
+    <meta name="theme-color" media="(prefers-color-scheme:light)" content="#edf2ef" />
+    <meta name="theme-color" media="(prefers-color-scheme:dark)" content="#0e1512" />
     <title>GitLift — Push to GitHub, GitLab &amp; Codeberg</title>
     <style>
-      html{background:#e8ebf7}
+      html{background:#edf2ef}
       .boot{position:fixed;inset:0;margin:auto;width:60px;height:60px;animation:boot .8s ease-in-out infinite alternate}
       @keyframes boot{to{transform:translateY(-10px)}}
-      @media(prefers-color-scheme:dark){html{background:#0a0d1c}}
+      @media(prefers-color-scheme:dark){html{background:#0e1512}}
       @media(prefers-reduced-motion:reduce){.boot{animation:none}}
     </style>
   </head>
   <body>
-    <div id="root"><img class="boot" src="./public/lift.svg" alt="Opening GitLift" /></div>
-    <script type="importmap">{"imports":{"react":"./preview/react.js","@codemirror/state":"./preview/state.js","@codemirror/view":"./preview/view.js"}}</script>
-    <link rel="modulepreload" href="./preview/react.js" />
-    <link rel="modulepreload" href="./preview/dom.js" />
-    <link rel="modulepreload" href="./preview/scheduler.js" />
-    <link rel="modulepreload" href="./preview/icons.js" />
-    <script type="module" id="source-preview" src="./preview/start.js"></script>
+    <div id="root"><img class="boot" src="./lift.svg" alt="Opening GitLift" /></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

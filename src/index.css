@@ -5,30 +5,30 @@
 :root{
   font-family:"Instrument Sans",system-ui,sans-serif;
   --mono:"Commit Mono",ui-monospace,Menlo,monospace;
-  --bg:#e8ebf7;--card:#fff;--ink:#12183a;--text:#353d63;--soft:#5b6388;
-  --line:#e2e6f3;--edge:#c8cfe6;--hover:#f2f4fb;--pick:#e3e8ff;
-  --accent:#2743e3;--press:#1c33bd;--link:#2743e3;
-  --new:#14764f;--edited:#8f5600;--moved:#6a3fc4;--gone:#c02f3c;
-  --folder:#ffb938;--folder-back:#e58f1c;--paper:#fff;--sheet:#fff;--sheet-edge:#c3cbe2;
-  --float:0 18px 48px #12183a29,0 2px 6px #12183a14;
+  --bg:#edf2ef;--card:#fff;--ink:#13211a;--text:#33453b;--soft:#5d6f65;
+  --line:#dfe7e2;--edge:#c9d5ce;--hover:#f0f5f2;--pick:#e2f0e8;
+  --accent:#1c7650;--press:#155f40;--link:#186a47;
+  --new:#1c7650;--edited:#8a5800;--moved:#2b62ad;--gone:#b5352f;
+  --folder:#6fb892;--folder-back:#479470;--paper:#fff;--sheet:#fff;--sheet-edge:#c3cfc8;
+  --float:0 14px 40px #10281c24,0 2px 6px #10281c12;
   --ease:cubic-bezier(.2,.9,.25,1);--spring:cubic-bezier(.3,1.7,.5,1);
   color-scheme:light;
 }
 :root[data-theme="Dark"]{
-  --bg:#0a0d1c;--card:#141931;--ink:#eef1ff;--text:#c5cce8;--soft:#949dc2;
-  --line:#252c4c;--edge:#3b4470;--hover:#1c2242;--pick:#26306b;
-  --accent:#4a61f5;--press:#3b51e0;--link:#a5b4ff;
-  --new:#6bd6a4;--edited:#ffc15a;--moved:#c0a5ff;--gone:#ff9299;
-  --folder:#f5ac2c;--folder-back:#b87213;--paper:#e6eaff;--sheet:#232a4d;--sheet-edge:#4b5686;
+  --bg:#0e1512;--card:#161f1b;--ink:#e9f2ed;--text:#c3d1c9;--soft:#91a49a;
+  --line:#26332d;--edge:#3a4b43;--hover:#1e2a24;--pick:#1d3a2c;
+  --accent:#25835a;--press:#1f7550;--link:#74d3a4;
+  --new:#6bcf9d;--edited:#e3b15c;--moved:#8db7f2;--gone:#f0918b;
+  --folder:#5aa57f;--folder-back:#37795a;--paper:#dfeee6;--sheet:#25322c;--sheet-edge:#4d6157;
   --float:0 14px 40px #0009,0 2px 6px #0006;
   color-scheme:dark;
 }
 @media(prefers-color-scheme:dark){:root:not([data-theme="Light"]){
-  --bg:#0a0d1c;--card:#141931;--ink:#eef1ff;--text:#c5cce8;--soft:#949dc2;
-  --line:#252c4c;--edge:#3b4470;--hover:#1c2242;--pick:#26306b;
-  --accent:#4a61f5;--press:#3b51e0;--link:#a5b4ff;
-  --new:#6bd6a4;--edited:#ffc15a;--moved:#c0a5ff;--gone:#ff9299;
-  --folder:#f5ac2c;--folder-back:#b87213;--paper:#e6eaff;--sheet:#232a4d;--sheet-edge:#4b5686;
+  --bg:#0e1512;--card:#161f1b;--ink:#e9f2ed;--text:#c3d1c9;--soft:#91a49a;
+  --line:#26332d;--edge:#3a4b43;--hover:#1e2a24;--pick:#1d3a2c;
+  --accent:#25835a;--press:#1f7550;--link:#74d3a4;
+  --new:#6bcf9d;--edited:#e3b15c;--moved:#8db7f2;--gone:#f0918b;
+  --folder:#5aa57f;--folder-back:#37795a;--paper:#dfeee6;--sheet:#25322c;--sheet-edge:#4d6157;
   --float:0 14px 40px #0009,0 2px 6px #0006;
   color-scheme:dark;
 }}
@@ -237,9 +237,9 @@ input[type=checkbox]:disabled{opacity:.35;cursor:default}
 .startText .buttons span{color:var(--soft)}
 .hosts{display:grid;gap:8px;width:min(300px,100%)}
 .hosts button{justify-content:flex-start;min-height:46px;padding-inline:16px;font-size:15px;color:var(--ink)}
-.sample{position:relative;padding:44px 24px 96px;border-radius:22px;background:#2743e3}
+.sample{position:relative;padding:44px 24px 96px;border-radius:22px;background:var(--bg)}
 .sampleFiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 8px}
-.sampleFiles span{display:grid;justify-items:center;gap:6px;font-size:13px;color:#fff;animation:land .5s var(--ease) backwards}
+.sampleFiles span{display:grid;justify-items:center;gap:6px;font-size:13px;color:var(--text);animation:land .5s var(--ease) backwards}
 .sampleFiles span:nth-child(2){animation-delay:40ms}
 .sampleFiles span:nth-child(3){animation-delay:80ms}
 .sampleFiles span:nth-child(4){animation-delay:120ms}
@@ -259,7 +259,7 @@ input[type=checkbox]:disabled{opacity:.35;cursor:default}
 
 dialog{margin:auto;width:min(450px,94vw);max-height:90dvh;border-radius:16px;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:var(--float)}
 dialog[open]{animation:rise .2s var(--ease)}
-dialog::backdrop{background:#0a0d1c8c;animation:fade .16s}
+dialog::backdrop{background:#0b171180;animation:fade .16s}
 .popup>aside{animation:rise .14s var(--ease)}
 .toast{animation:rise .2s var(--ease) backwards}
 .toast:has(.animate-spin){animation-delay:.22s}
