@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head><body><div id="root"></div>
+<script type="importmap">{"imports":{"react":"./preview/react.js","@codemirror/state":"./preview/state.js","@codemirror/view":"./preview/view.js"}}</script>
+<script type="module">
+import {set} from './preview/idb.js';
+const sha=n=>String(n).padStart(40,'a');
+const files=['public/logo.svg','public/hero.png','src/app.ts','src/index.css','docs/guide.md','.gitignore','README.md','package.json','index.html','hero.png','notes.pdf','data.csv','.env'];
+const dirs=['public','src','docs'];
+const full=[...dirs.map((path,i)=>({path,mode:'040000',sha:sha(100+i)})),...files.map((path,i)=>({path,mode:'100644',sha:sha(i),size:900+i*i*7000}))];
+const real=window.fetch;
+const reply=b=>new Response(JSON.stringify(b),{status:200});
+window.fetch=async(url,init)=>{
+  if(!String(url).startsWith('https://api.github.com'))return real(url,init);
+  if(url.includes('/branches/'))return reply({commit:{sha:sha(999)}});
+  if(url.includes('recursive'))return reply({tree:full,truncated:false});
+  if(url.includes('/git/trees/')){
+    const i=dirs.findIndex((_,i)=>url.endsWith(sha(100+i)));
+    return reply({truncated:false,tree:i<0?full.filter(e=>!e.path.includes('/')):full.filter(e=>e.path.startsWith(dirs[i]+'/')).map(e=>({...e,path:e.path.split('/')[1]}))});
+  }
+  return reply([]);
+};
+sessionStorage.setItem('gitlift-tab',JSON.stringify({GitHub:{provider:'GitHub',token:'x',user:'mira',remember:true}}));
+await set('gitlift-v1',{logs:[],d:{provider:'GitHub',repo:'mira/portfolio',branch:'main',message:'',items:[{path:'README.md',file:new Blob(['# Portfolio\n\nHello there.\n']),base:sha(6)},{path:'src/theme.css',file:new Blob(['body{}'])},{path:'photo.jpg',file:new Blob(['x'])},{path:'data.csv',file:new Blob(),remove:true,base:sha(11)}]}});
+await import('./preview/start.js');
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+await wait(1500);
+const click=q=>document.querySelector(q)?.click();
+click('[aria-label="Select package.json"]');click('[aria-label="Select index.html"]');
+console.log('rows',document.querySelectorAll('.item').length,'picked',document.querySelector('.picked')?.textContent);
+await wait(300);
+const log=[];
+click('[data-path="README.md"] .open');await wait(1500);
+log.push('editor '+!!document.querySelector('.cm-editor')+' '+document.querySelector('.cm-content')?.textContent);
+click('[aria-label="Back"]');await wait(200);
+click('[aria-label="Delete package.json"]');await wait(500);
+log.push('dialog '+document.querySelector('dialog')?.innerText.replace(/\n+/g,' | '));
+click('[aria-label="Close"]');await wait(200);
+click('[data-path="src"] .open');await wait(400);
+log.push('src '+[...document.querySelectorAll('.item')].map(e=>e.innerText.replace(/\n+/g,' ')).join(' ; '));
+click('[title="Top level"]');await wait(300);
+console.log(log.join('\n'));
+click('[aria-label="Select package.json"]');click('[aria-label="Select index.html"]');
+await wait(200);document.body.dataset.done='1';
+</script></body></html>

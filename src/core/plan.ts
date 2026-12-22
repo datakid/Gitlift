@@ -1,5 +1,6 @@
 import {diff,classify} from './diff';
 import {hash} from './hash';
+import {pool} from './pool';
 import type {Draft} from './draft';
 import type {Review,GitProvider} from '../providers/types';
 function work<T>(files:Blob[],fallback:()=>Promise<T>){
@@ -16,13 +17,11 @@ type PlanSnapshot=Pick<Review,'blobs'>;
 const hashes=new WeakMap<Blob,string>();
 export async function plan(d:Draft,api:GitProvider,previous?:PlanSnapshot){
   const review:Review=await api.review(d);
+  const pending=d.items.filter(item=>!hashes.has(item.file)&&!item.remove&&!item.from&&review.existing.has(item.path));
+  await pool(pending,4,async({file})=>{hashes.set(file,await work([file],()=>hash(file)));});
   const rows=[];
   for(const item of d.items){
-    let sha=hashes.get(item.file);
-    if(!sha && !item.remove && !item.from && review.existing.has(item.path)){
-      sha=await work([item.file],()=>hash(item.file));
-      hashes.set(item.file,sha);
-    }
+    const sha=hashes.get(item.file);
     const old=review.blobs.get(item.from||item.path);
     const status=classify(item,review.blobs,sha||'');
     const prior=previous?previous.blobs.get(item.from||item.path):item.base;

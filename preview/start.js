@@ -6,7 +6,7 @@ import * as idb from './idb.js';
 import * as diff from './diff.js';
 import ignore from './ignore.js';
 
-const files=['main.tsx','App.tsx',...['commit','diff','draft','encode','explorer','hash','ignore','path','plan','validate'].map(n=>`core/${n}.ts`),...['blob','codeberg','github','gitlab','history','http','index','oauth','proposals','shared','types'].map(n=>`providers/${n}.ts`),...['useAccounts','useDraft','useWorkspace'].map(n=>`state/${n}.ts`),'ui/files.ts',...['Accounts','AppShell','Branches','ChangesPanel','CommandPalette','ConfirmDialog','Destination','DiffView','Editor','Header','HistoryDialog','Icon','RepositoryBrowser','ReviewDialog','Session','Timeline','Toasts','Workspace'].map(n=>`ui/${n}.tsx`)];
+const files=['main.tsx','App.tsx',...['commit','diff','draft','encode','explorer','hash','ignore','kind','path','plan','pool','validate'].map(n=>`core/${n}.ts`),...['blob','codeberg','github','gitlab','history','http','index','oauth','proposals','shared','types'].map(n=>`providers/${n}.ts`),...['useAccounts','useDraft','useWorkspace'].map(n=>`state/${n}.ts`),'ui/files.ts',...['Accounts','AppShell','Branches','ChangesPanel','CommandPalette','ConfirmDialog','Destination','DiffView','Editor','FileList','Header','HistoryDialog','Icon','More','Nav','RepositoryBrowser','ReviewDialog','Session','Timeline','Toasts','Viewer','Workspace'].map(n=>`ui/${n}.tsx`)];
 const source=files.map(f=>'src/'+f);
 const libraries={'react':React,'react-dom/client':client,'lucide-react':icons,'idb-keyval':idb,diff,ignore};
 const factories=Object.create(null),instance=Object.create(null);
@@ -31,7 +31,7 @@ async function start(){
     return `window.gitliftModules[${JSON.stringify(file.replace(/\.tsx?$/,''))}]=function(module,exports,require,React){${code}\n};`;
   }));
   const style=document.createElement('style');
-  style.textContent=(await pending).join('\n').replace('@import "tailwindcss";','').replace('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2','./preview/inter.woff2');
+  style.textContent=(await pending).join('\n').replace('@import "tailwindcss";','').replaceAll('./fonts/','./src/fonts/');
   document.head.append(style);
   window.gitliftModules=factories;
   const script=document.createElement('script');
@@ -56,7 +56,7 @@ document.addEventListener('click',async event=>{
   if(!event.target.closest('a[download="GitLift.zip"]'))return;
   event.preventDefault();
   const {zipSync,strToU8}=await import('./zip.js');
-  const paths=[...source,'src/index.css','src/ui/remote.css','src/vite-env.d.ts','src/core/work.worker.ts','src/core/core.test.ts','src/core/plan.test.ts','src/core/explorer.test.ts','src/providers/providers.test.ts','src/ui/workspace.test.tsx','src/utils/cn.ts','src/plane.webp','public/lift.svg','public/lift-solid.svg','public/site.webmanifest','public/apple-touch-icon.png','screenshot.png','exchange/github.mjs','package.json','package-lock.json','tsconfig.json','vite.config.ts','README.md'];
+  const paths=[...source,'src/index.css','src/ui/remote.css','src/vite-env.d.ts','src/core/work.worker.ts','src/core/core.test.ts','src/core/plan.test.ts','src/core/explorer.test.ts','src/providers/providers.test.ts','src/ui/workspace.test.tsx','src/utils/cn.ts','src/fonts/instrument-sans.woff2','src/fonts/commit-mono.woff2','public/lift.svg','public/lift-solid.svg','public/site.webmanifest','public/apple-touch-icon.png','screenshot.png','exchange/github.mjs','package.json','package-lock.json','tsconfig.json','vite.config.ts','README.md'];
   const entries=await Promise.all(paths.map(async path=>[path,new Uint8Array(await (await read(path)).arrayBuffer())]));
   const html=await (await read('index.html')).text();
   entries.push(['index.html',strToU8(html.slice(0,html.indexOf('<body>'))+'<body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>')]);

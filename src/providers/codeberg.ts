@@ -24,6 +24,11 @@ export function codeberg(token:string):GitProvider{
       if(result.truncated||result.total_count!==result.tree.length)throw Error('Incomplete Codeberg directory. Open on the provider.');
       return result.tree.map(e=>({...e,mode:e.mode.padStart(6,'0'),path:dir?dir+'/'+e.path:e.path}));
     },
+    async all(repo,ref){
+      const result=await request<{tree:Entry[];truncated:boolean;total_count:number}>('GET',base(repo)+'/git/trees/'+enc(ref)+'?recursive=true&per_page=1000');
+      if(result.truncated||result.total_count!==result.tree.length)return null;
+      return result.tree.map(e=>({...e,mode:e.mode.padStart(6,'0')}));
+    },
     readBlob:(repo,sha)=>read('Codeberg',repo,sha,()=>request('GET',base(repo)+'/git/blobs/'+enc(sha))),
     review:d=>review(api,d,api.child),
     async commit(repo,branch,c,existing){

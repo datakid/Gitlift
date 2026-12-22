@@ -1,7 +1,7 @@
 export type ChangeSet = {
   expectedHead: string | null;
   message: string;
-  upserts: { path: string; base64: Blob }[];
+  upserts: { path: string; base64: Blob; file?: Blob; mode?: string }[];
   deletions: string[];
 };
 export function githubPayload(

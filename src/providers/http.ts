@@ -16,9 +16,13 @@ export class ProviderError extends Error {
     super(message);
   }
 }
-function delay(headers: Headers) {
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+function seconds(headers: Headers) {
   const retry = headers.get("retry-after");
-  const reset = Number(headers.get("x-ratelimit-reset"));
+  const reset =
+    headers.get("x-ratelimit-remaining") === "0"
+      ? Number(headers.get("x-ratelimit-reset"))
+      : 0;
   const raw = retry
     ? /^\d+$/.test(retry)
       ? Number(retry)
@@ -26,21 +30,28 @@ function delay(headers: Headers) {
     : reset
       ? reset - Date.now() / 1000
       : 60;
-  const seconds = Math.max(1, Math.ceil(raw || 60));
-  const n = seconds >= 60 ? Math.ceil(seconds / 60) : seconds;
-  return `${n} ${seconds >= 60 ? "minute" : "second"}${n === 1 ? "" : "s"}`;
+  return Math.max(1, Math.ceil(raw || 60));
 }
-function reason({ status, headers }: Response, detail: string) {
-  if (status === 401) return "Token rejected. Reconnect with a valid token.";
-  if (status === 413)
-    return "Provider size limit reached. Try smaller commits or use Git LFS.";
-  if (
+function delay(headers: Headers) {
+  const wait = seconds(headers);
+  const n = wait >= 60 ? Math.ceil(wait / 60) : wait;
+  return `${n} ${wait >= 60 ? "minute" : "second"}${n === 1 ? "" : "s"}`;
+}
+function limited({ status, headers }: Response, detail: string) {
+  return (
     status === 429 ||
     (status === 403 &&
       (headers.get("x-ratelimit-remaining") === "0" ||
         headers.has("retry-after"))) ||
     /rate limit/i.test(detail)
-  )
+  );
+}
+function reason(response: Response, detail: string) {
+  const { status, headers } = response;
+  if (status === 401) return "Token rejected. Reconnect with a valid token.";
+  if (status === 413)
+    return "Provider size limit reached. Try smaller commits or use Git LFS.";
+  if (limited(response, detail))
     return `Rate limit reached. Wait ${delay(headers)} before trying again.`;
   if (
     status === 403 &&
@@ -49,7 +60,7 @@ function reason({ status, headers }: Response, detail: string) {
     return "Your organization requires single sign-on. Authorize your token through SSO and reconnect.";
   if (status === 403)
     return "Access denied. Check token permissions and branch protection.";
-  if (/expectedHeadOid|expected.*(?:oid|head)|head.*changed|last_commit_id|file has changed since/i.test(detail))
+  if (/expectedHeadOid|expected.*(?:oid|head)|head.*changed|last_commit_id|file has changed since|fast.?forward/i.test(detail))
     return "Branch changed. Review your changes again.";
   if (status === 422)
     return "The provider rejected the change. Check the branch, file paths and repository rules.";
@@ -68,9 +79,10 @@ export function http(provider: "GitHub" | "GitLab" | "Codeberg", token: string) 
     method: Method,
     path: string,
     body?: unknown,
-    opts?: { signal?: AbortSignal },
+    opts?: { signal?: AbortSignal; patient?: (text: string) => void },
   ): Promise<T> {
-    const response = await fetch(root + path, {
+    const repeatable = method === "GET" || !!opts?.patient;
+    const send = () => fetch(root + path, {
       method,
       headers: {
         Authorization: `${provider==='Codeberg'?'token':'Bearer'} ${token}`,
@@ -82,29 +94,52 @@ export function http(provider: "GitHub" | "GitLab" | "Codeberg", token: string) 
       signal: opts?.signal ?? AbortSignal.timeout(180000),
       referrerPolicy: "no-referrer",
       redirect: "error",
-    }).catch(() => {
-      throw Error(
-        "Connection interrupted. Check your network and remote history before retrying.",
-      );
     });
-    if (response.status === 204) return undefined as T;
-    const data: unknown = await response.json().catch(() => null);
-    const issue = data as {
-      errors?: { message?: string }[];
-      message?: string;
-    } | null;
-    if (!response.ok || !data || issue?.errors)
+    for (let attempt = 0; ; attempt++) {
+      const again = repeatable && attempt < 3 && !opts?.signal?.aborted;
+      const response = await send().catch(() => null);
+      if (!response) {
+        if (again) {
+          await sleep(500 * 2 ** attempt);
+          continue;
+        }
+        throw Error(
+          "Connection interrupted. Check your network and remote history before retrying.",
+        );
+      }
+      if (response.status === 204) return undefined as T;
+      if (again && response.status >= 500) {
+        await sleep(500 * 2 ** attempt);
+        continue;
+      }
+      const data: unknown = await response.json().catch(() => null);
+      const issue = data as {
+        errors?: { message?: string }[];
+        message?: string;
+      } | null;
+      if (response.ok && data && !issue?.errors) return data as T;
+      const detail = String(
+        issue?.errors?.[0]?.message ?? issue?.message ?? "",
+      );
+      const wait = seconds(response.headers);
+      if (
+        opts?.patient &&
+        attempt < 12 &&
+        wait <= 900 &&
+        limited(response, detail)
+      ) {
+        opts.patient(`provider limit reached, resuming in ${delay(response.headers)}`);
+        await sleep(wait * 1000 + 500);
+        continue;
+      }
       throw new ProviderError(
         response.status,
         provider,
-        reason(
-          response,
-          String(issue?.errors?.[0]?.message ?? issue?.message ?? ""),
-        ),
+        reason(response, detail),
       );
-    return data as T;
+    }
   }
-  async function list<T>(url: string) {
+  async function list<T>(url: string, max = Infinity) {
     const all: T[] = [];
     for (let page = 1; ; page++) {
       const rows = await request<T[]>(
@@ -114,6 +149,7 @@ export function http(provider: "GitHub" | "GitLab" | "Codeberg", token: string) 
       if (!Array.isArray(rows))
         throw Error("Could not load the list. Try again.");
       all.push(...rows);
+      if (page >= max) throw Error("This list is too long to load at once.");
       if (rows.length < (provider==='Codeberg'?30:100)) return all;
     }
   }

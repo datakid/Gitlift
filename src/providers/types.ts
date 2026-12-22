@@ -2,8 +2,8 @@ import type { ChangeSet } from "../core/commit";
 import type { Draft } from "../core/draft";
 export type Account = { provider: string; token: string; user: string; remember?:boolean };
 export type Repo = { name: string; branch: string };
-export type Entry = { path: string; sha: string; mode: string };
-export type Review = { sha: string | null; existing: Set<string>; blobs: Map<string,string> };
+export type Entry = { path: string; sha: string; mode: string; size?: number };
+export type Review = { sha: string | null; existing: Set<string>; blobs: Map<string,string>; modes?: Map<string,string> };
 export type Proposal={description?:string;checks?:string;id:number;title:string;source:string;target:string;sha:string;state:string;url:string};
 export type Pitch={source:string;title:string;description:string};
 export type Decision='merge'|'squash'|'close';
@@ -25,11 +25,13 @@ export interface GitProvider {
   branches(repo: string): Promise<string[]>;
   head(repo: string, branch: string): Promise<string | null>;
   tree(repo: string, ref: string, dir?: string): Promise<Entry[]>;
+  all(repo: string, ref: string): Promise<Entry[] | null>;
   review(d: Draft): Promise<Review>;
   commit(
     repo: string,
     branch: string,
     changes: ChangeSet,
     existing: ReadonlySet<string>,
+    progress?: (text: string) => void,
   ): Promise<{ url: string; sha: string }>;
 }

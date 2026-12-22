@@ -60,7 +60,7 @@ export function useDraft(choose: (p: string) => void) {
     const hide = () => {
       if (document.visibilityState === "hidden") flush();
     };
-    const timer = setTimeout(flush, 180);
+    const timer = setTimeout(flush, Math.min(1500, 180 + d.items.length / 4));
     document.addEventListener("visibilitychange", hide);
     window.addEventListener("pagehide", flush);
     return () => {
