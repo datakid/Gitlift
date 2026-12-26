@@ -11,60 +11,52 @@ const when = (date: string) =>
 export function Rewind({
   commits,
   value,
-  loaded,
+  loading,
+  more,
   onChange,
+  onOlder,
   onClose,
 }: {
   commits: Revision[];
   value: number;
-  loaded?: string;
+  loading: boolean;
+  more: boolean;
   onChange: (index: number) => void;
+  onOlder: () => void;
   onClose: () => void;
 }) {
-  if (!commits.length) return null;
   const commit = commits[value];
+  const last = value >= commits.length - 1;
   return (
     <div className="rewind">
       <div className="rewindBar">
-        <strong>Rewind</strong>
-        <button
-          type="button"
-          className="outlineBtn"
-          disabled={value <= 0}
-          onClick={() => onChange(value - 1)}
-        >
+        <button type="button" className="outlineBtn" disabled={value <= 0} onClick={() => onChange(value - 1)}>
           Newer
         </button>
         <input
           type="range"
           aria-label="Rewind to an earlier commit"
+          aria-valuetext={commit.title}
           min={0}
           max={commits.length - 1}
           value={value}
           onChange={(e) => onChange(Number(e.target.value))}
         />
-        <button
-          type="button"
-          className="outlineBtn"
-          disabled={value >= commits.length - 1}
-          onClick={() => onChange(value + 1)}
-        >
+        <button type="button" className="outlineBtn" disabled={last && !more} onClick={() => (last ? onOlder() : onChange(value + 1))}>
           Older
         </button>
         <button type="button" onClick={onClose}>
           Back to now
         </button>
       </div>
-      <p className="rewindNote">
-        {value === 0
-          ? "You are looking at the latest commit."
-          : `You are looking at ${when(commit.date)}. Nothing changes until you bring something back.`}
-      </p>
       {value > 0 && (
-        <small>
-          {commit.title} · {commit.author} · {loaded ? `commit ${loaded}` : "Loading…"}
-        </small>
+        <p className="rewindNote">
+          You are looking at {when(commit.date)}. Nothing changes until you bring something back.
+        </p>
       )}
+      <small role="status">
+        {[commit.title, commit.author, commit.date && when(commit.date), loading && "Loading…"].filter(Boolean).join(" · ")}
+      </small>
     </div>
   );
 }

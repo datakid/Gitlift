@@ -4,8 +4,8 @@ import {EditorState} from '@codemirror/state';
 import {defaultKeymap,history,historyKeymap,indentWithTab} from '@codemirror/commands';
 import {unifiedMergeView} from '@codemirror/merge';
 import {text} from '../core/diff';
-type Props={file:Blob;original?:Blob;direct?:boolean;save:(blob:Blob,now?:boolean)=>void;dirty?:(value:boolean)=>void};
-export default function Editor({file,original,direct,save,dirty}:Props){
+type Props={file:Blob;original?:Blob;direct?:boolean;readOnly?:boolean;save:(blob:Blob,now?:boolean)=>void;dirty?:(value:boolean)=>void};
+export default function Editor({file,original,direct,readOnly,save,dirty}:Props){
   const parent=useRef<HTMLDivElement>(null),editor=useRef<EditorView|null>(null);
   const latest=useRef(save);
   const [error,warn]=useState(''),[ready,set]=useState(false),[touched,touch]=useState(false);
@@ -21,7 +21,7 @@ export default function Editor({file,original,direct,save,dirty}:Props){
     Promise.all([text(file),original?text(original):undefined]).then(([doc,base])=>{
       if(!active||!parent.current)return;
       const view=new EditorView({parent:parent.current,doc,extensions:[
-        lineNumbers(),history(),highlightActiveLine(),keymap.of([{key:'Mod-s',run:()=>{send();return true;}},...defaultKeymap,...historyKeymap,indentWithTab]),EditorView.lineWrapping,
+        lineNumbers(),history(),highlightActiveLine(),EditorState.readOnly.of(!!readOnly),EditorView.editable.of(!readOnly),keymap.of([{key:'Mod-s',run:()=>{if(!readOnly)send();return true;}},...defaultKeymap,...historyKeymap,indentWithTab]),EditorView.lineWrapping,
         EditorView.contentAttributes.of({'aria-label':'File contents'}),
         EditorView.updateListener.of(update=>{if(update.docChanged){dirty?.(true);touch(true);}}),
         EditorState.lineSeparator.of(doc.includes('\r\n')?'\r\n':'\n'),
@@ -31,10 +31,10 @@ export default function Editor({file,original,direct,save,dirty}:Props){
       editor.current=view;set(true);
     }).catch(e=>{if(active)warn(e.message);});
     return ()=>{active=false;editor.current?.destroy();editor.current=null;};
-  },[file,original]);
+  },[file,original,readOnly]);
   return <div className="editor">
     <div className="code" ref={parent}/>
-    {error?<p className="hint">{error}</p>:<div className="editorBar">
+    {error?<p className="hint">{error}</p>:readOnly?<div className="editorBar"><span>Read only</span></div>:<div className="editorBar">
       <span>{touched?'Unsaved edits':ready?'No unsaved edits':'Loading…'}</span>
       {direct&&<button className="outlineBtn" disabled={!touched} onClick={()=>send(true)}>Commit now</button>}
       <button className="primary" disabled={!ready||!original&&!touched} onClick={()=>send()}>{original?'Use merged file':'Save change'}</button>

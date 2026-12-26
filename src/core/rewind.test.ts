@@ -1,5 +1,8 @@
 import { expect, it, vi } from "vitest";
-import { bringBack, rewindLoader } from "./rewind";
+import { bringBack, rewindLoader, stageBack, timeline } from "./rewind";
+import { getProvider } from "../providers";
+import { hash } from "./hash";
+vi.mock("idb-keyval", () => ({ get: async () => undefined, update: async () => undefined }));
 const f = (path: string, sha: string, mode = "100644") => ({ path, sha, mode });
 
 it("restores an edited file and nothing else", () => {
@@ -94,5 +97,66 @@ it("revisiting a commit makes no request", async () => {
     expect(load).toHaveBeenCalledTimes(2);
   } finally {
     vi.useRealTimers();
+  }
+});
+it("refuses when a file and a folder have swapped places", () => {
+  expect(() => bringBack([f("a", "x")], [f("a/b", "y")], { kind: "all" })).toThrow("a is a file now");
+  expect(() =>
+    bringBack([f("a", "t", "040000"), f("a/b", "y")], [f("a", "x")], { kind: "all" }),
+  ).toThrow("a is a folder now");
+});
+it("ignores a change of mode only", () => {
+  expect(bringBack([f("a", "x", "100755")], [f("a", "x")], { kind: "all" }).restore).toEqual([]);
+});
+it("does not keep a failed load", async () => {
+  vi.useFakeTimers();
+  try {
+    const load = vi.fn().mockRejectedValueOnce(Error("offline")).mockResolvedValue([f("a", "a")]);
+    const loader = rewindLoader(load);
+    const seen: string[] = [];
+    loader.move("c", () => seen.push("tree"), () => seen.push("failed"));
+    await vi.advanceTimersByTimeAsync(150);
+    loader.move("c", () => seen.push("tree"));
+    await vi.advanceTimersByTimeAsync(150);
+    expect(seen).toEqual(["failed", "tree"]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it("starts the timeline at the loaded head", () => {
+  const rows = ["c", "b", "a"].map((sha) => ({ sha, parents: [], title: sha, author: "", date: "", url: "" }));
+  expect(timeline(rows, "b").map((row) => row.sha)).toEqual(["b", "a"]);
+  expect(timeline(rows, "z").map((row) => row.sha)).toEqual(["z", "c", "b", "a"]);
+});
+it("brings back a folder as one Undo step and sends no write", async () => {
+  const contents = ["one\n", "#!/bin/sh\n"];
+  const [one, two] = await Promise.all(contents.map((text) => hash(new Blob([text]))));
+  const methods: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    methods.push(init.method!);
+    const text = url.endsWith(one) ? contents[0] : contents[1];
+    return new Response(JSON.stringify({ content: btoa(text), size: text.length, encoding: "base64" }));
+  });
+  try {
+    const now = [f("src/a", "later"), f("src/new", "n")];
+    const then = [f("src/a", one), f("src/run.sh", two, "100755")];
+    const api = getProvider("GitHub", "");
+    const stage = vi.fn();
+    await stageBack({
+      items: [],
+      plan: bringBack(now, then, { kind: "folder", path: "src" }),
+      now,
+      read: (sha) => api.readBlob("team/demo", sha),
+      stage,
+    });
+    expect(stage).toHaveBeenCalledTimes(1);
+    expect(stage.mock.calls[0][0]).toMatchObject([
+      { path: "src/a", base: "later" },
+      { path: "src/run.sh", mode: "100755" },
+      { path: "src/new", base: "n", remove: true },
+    ]);
+    expect(methods).toEqual(["GET", "GET"]);
+  } finally {
+    vi.unstubAllGlobals();
   }
 });

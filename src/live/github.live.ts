@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { contents } from "../core/encode";
 import { hash } from "../core/hash";
 import { plan } from "../core/plan";
+import { bringBack, stageBack } from "../core/rewind";
 import { empty, type Draft, type Item } from "../core/draft";
 import { getProvider } from "../providers";
 import { http, ProviderError } from "../providers/http";
@@ -37,12 +38,12 @@ const batch = Array.from({ length: 401 }, (_, i) =>
   file(`ci-lift/batch/b${i}.txt`, `batch file ${i}\n`),
 );
 
-async function lift(items: Item[], message: string) {
+async function lift(items: Item[], message: string, target = branch) {
   const draft: Draft = {
     ...empty,
     provider: "GitHub",
     repo,
-    branch,
+    branch: target,
     message,
     items,
   };
@@ -52,7 +53,7 @@ async function lift(items: Item[], message: string) {
   const data = await contents(ready.upserts);
   return api.commit(
     repo,
-    branch,
+    target,
     {
       expectedHead: ready.sha,
       message,
@@ -74,9 +75,9 @@ async function treeOf(sha: string) {
   return new Map(rows.map((entry) => [entry.path, entry]));
 }
 
-async function oneCommitOn(sha: string, parent: string) {
-  expect(await api.head(repo, branch)).toBe(sha);
-  const [latest] = await api.commits(repo, branch, 1);
+async function oneCommitOn(sha: string, parent: string, target = branch) {
+  expect(await api.head(repo, target)).toBe(sha);
+  const [latest] = await api.commits(repo, target, 1);
   expect(latest.sha).toBe(sha);
   expect(latest.parents).toEqual([parent]);
 }
@@ -161,4 +162,37 @@ it("rejects a direct push to protected-check with code protected and an unchange
   expect(failure).toBeInstanceOf(ProviderError);
   expect((failure as ProviderError).code).toBe("protected");
   expect(await api.head(repo, guarded)).toBe(before);
+});
+
+it("brings back an old version as one new commit with the old blob SHA", async () => {
+  if (!token || !repo || !run)
+    throw Error("LIVE_TOKEN, LIVE_REPO and LIVE_RUN must be set by the live workflow.");
+  const temporary = `${branch}-rewind`;
+  const path = "ci-lift/rewind.txt";
+  const main = await api.head(repo, "main");
+  if (!main) throw Error("main has no head to create the temporary branch from.");
+  await api.createBranch(repo, temporary, main);
+  try {
+    const first = await lift([file(path, `old ${run}\n`)], "ci-lift: old version", temporary);
+    const second = await lift([file(path, `new ${run}\n`)], "ci-lift: new version", temporary);
+    const now = (await api.all(repo, second.sha))!;
+    const then = (await api.all(repo, first.sha))!;
+    let staged: Item[] = [];
+    await stageBack({
+      items: [],
+      plan: bringBack(now, then, { kind: "file", path }),
+      now,
+      read: async (sha) => {
+        const blob = await http("GitHub", token).request<{ content: string }>("GET", `/repos/${repo}/git/blobs/${sha}`);
+        return new Blob([Buffer.from(blob.content, "base64")]);
+      },
+      stage: (next) => (staged = next),
+    });
+    const third = await lift(staged, "ci-lift: bring back the old version", temporary);
+    await oneCommitOn(third.sha, second.sha, temporary);
+    const after = await treeOf(third.sha);
+    expect(after.get(path)?.sha).toBe(then.find((entry) => entry.path === path)?.sha);
+  } finally {
+    await http("GitHub", token).request("DELETE", `/repos/${repo}/git/refs/heads/${temporary}`);
+  }
 });

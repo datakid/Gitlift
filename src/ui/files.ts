@@ -39,7 +39,7 @@ export async function backup(d: Draft) {
   const url = URL.createObjectURL(
     payload({
       ...d,
-      items: d.items.map(({ path, from, remove, base }, i) => ({ path, from, remove, base, data: data[i] })),
+      items: d.items.map(({ path, from, remove, base, mode }, i) => ({ path, from, remove, base, mode, data: data[i] })),
     }),
   );
   download(url, "gitlift-session.json");

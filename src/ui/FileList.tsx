@@ -1,5 +1,5 @@
 import {memo,useEffect,useRef,useState,type DragEvent,type KeyboardEvent,type RefObject} from 'react';
-import {ArrowDown,ArrowUp,Download,Lock,PencilLine,Trash2,Undo2} from 'lucide-react';
+import {ArrowDown,ArrowUp,Download,History,Lock,PencilLine,Trash2,Undo2} from 'lucide-react';
 import {parentOf,sizeOf,type Row,type Sort} from '../core/explorer';
 import {bytes} from '../state/useWorkspace';
 import {Glyph} from './Icon';
@@ -11,6 +11,7 @@ type Actions={
   rename:(row:Row)=>void;
   remove:(rows:Row[])=>void;
   fetch:(row:Row)=>void;
+  bring:(row:Row)=>void;
   peek:(row:Row)=>void;
   hold:(rows:Row[])=>void;
   into:(path:string)=>Landing;
@@ -30,11 +31,11 @@ type Props=Actions&{
 type Live=Actions&{toggle:(index:number,range:boolean)=>void;grab:(row:Row)=>void};
 export const selectable=(row:Row)=>!row.locked&&row.status!=='Deleted';
 
-const Line=memo(function Line({row,index,on,grid,flat,live}:{row:Row;index:number;on:boolean;grid:boolean;flat:boolean;live:RefObject<Live>}){
+const Line=memo(function Line({row,index,on,grid,flat,readOnly,live}:{row:Row;index:number;on:boolean;grid:boolean;flat:boolean;readOnly?:boolean;live:RefObject<Live>}){
   const {path,name,folder,status,locked,changes,note}=row;
   const size=sizeOf(row);
   const timer=useRef(0);
-  const free=selectable(row);
+  const free=!readOnly&&selectable(row);
   const act=()=>live.current;
   useEffect(()=>()=>clearTimeout(timer.current),[]);
   return <div className="item" role="listitem" data-path={path} data-status={status} data-on={on} draggable={free}
@@ -42,7 +43,7 @@ const Line=memo(function Line({row,index,on,grid,flat,live}:{row:Row;index:numbe
     onPointerLeave={()=>clearTimeout(timer.current)}
     onDragStart={e=>{e.dataTransfer.setData('text/plain',path);e.dataTransfer.effectAllowed='move';act().grab(row);}}
     onDragEnd={()=>act().hold([])}
-    {...(folder&&!locked?live.current.into(path):{})}>
+    {...(folder&&!locked&&!readOnly?live.current.into(path):{})}>
     <input type="checkbox" disabled={!free} checked={on} aria-label={'Select '+name} onChange={e=>act().toggle(index,(e.nativeEvent as MouseEvent).shiftKey)}/>
     <button className="open" disabled={locked&&!folder} title={path} onClick={e=>{
       if(free&&(e.shiftKey||e.ctrlKey||e.metaKey))act().toggle(index,e.shiftKey);
@@ -56,6 +57,7 @@ const Line=memo(function Line({row,index,on,grid,flat,live}:{row:Row;index:numbe
     <span className="acts">
       {row.item?<button title="Undo this change" aria-label={'Undo change to '+name} onClick={()=>act().undo(row)}><Undo2/></button>
         :!folder&&!locked&&<button className="extra" title="Download" aria-label={'Download '+name} onClick={()=>act().fetch(row)}><Download/></button>}
+      {readOnly&&!locked&&<button title="Bring back" aria-label={'Bring back '+name} onClick={()=>act().bring(row)}><History/></button>}
       {free&&<>
         <button title="Rename or move" aria-label={'Rename '+name} onClick={()=>act().rename(row)}><PencilLine/></button>
         <button title="Delete" aria-label={'Delete '+name} onClick={()=>act().remove([row])}><Trash2/></button>
@@ -107,7 +109,7 @@ export function FileList({rows,view,flat,focus,readOnly,selection,sort,choose,or
     }else if(e.ctrlKey||e.metaKey||e.altKey)return;
     else if(e.key==='Backspace'){e.preventDefault();up();}
     else if(e.key==='Escape'&&picked.length)choose(new Set());
-    else if(e.key.toLowerCase()==='x'&&current){
+    else if(e.key.toLowerCase()==='x'&&current&&!readOnly){
       const index=rows.findIndex(row=>row.path===current.dataset.path);
       if(index>=0&&selectable(rows[index]))toggle(index,e.shiftKey);
     }
@@ -120,7 +122,7 @@ export function FileList({rows,view,flat,focus,readOnly,selection,sort,choose,or
       {head('size','Size')}
     </div>
     <div className="items" role="list">
-      {rows.slice(0,limit).map((row,index)=><Line key={row.path} row={readOnly?{...row,locked:true}:row} index={index} on={selection.has(row.path)} grid={grid} flat={flat} live={live}/>)}
+      {rows.slice(0,limit).map((row,index)=><Line key={row.path} row={row} index={index} on={selection.has(row.path)} grid={grid} flat={flat} readOnly={readOnly} live={live}/>)}
     </div>
     {rows.length>limit&&<More left={rows.length-limit} next={()=>extend(limit+300)}/>}
   </div>;

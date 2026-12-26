@@ -1,5 +1,5 @@
 import { allowed } from "./validate";
-export type Item = { path: string; file: Blob; remove?: true; from?: string; base?: string };
+export type Item = { path: string; file: Blob; remove?: true; from?: string; base?: string; mode?: "100644" | "100755" };
 export type Draft = {
   items: Item[];
   message: string;
@@ -56,6 +56,10 @@ export function validateDraft(value: unknown, backup = false): Draft {
       if (item.base !== undefined) {
         if (typeof item.base !== 'string' || !/^[a-f0-9]{40,64}$/.test(item.base)) throw Error('Invalid revision');
         meta.base = item.base;
+      }
+      if (item.mode !== undefined) {
+        if (item.mode !== '100644' && item.mode !== '100755') throw Error('Invalid mode');
+        meta.mode = item.mode;
       }
       if (!backup && file instanceof Blob) return { ...meta, path, file };
       if (!backup || !("data" in item) || typeof item.data !== "string")

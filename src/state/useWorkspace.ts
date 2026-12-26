@@ -236,6 +236,7 @@ export function useWorkspace() {
   }
   async function add(items: Item[]) {
     if (!items.length) return;
+    if (explorer.current.frozen) throw Error('Go back to now before adding files.');
     setFilter("");
     const valid = await filterItems(items);
     if (!valid.length) throw Error('Those files are private or excluded, so nothing was added.');
@@ -332,7 +333,7 @@ export function useWorkspace() {
     const {url}=await service(t.provider).commit(t.repo,target,{
       expectedHead:p.sha,
       message:t.message,
-      upserts:p.upserts.map(({path,from,file},i)=>({path,base64:data[i],file,mode:p.modes?.get(from||path)})),
+      upserts:p.upserts.map(({path,from,file,mode},i)=>({path,base64:data[i],file,mode:mode||p.modes?.get(from||path)})),
       deletions:p.deletions,
     },p.existing,text=>wait(`Pushing to ${t.provider} · ${text}`));
     log(old=>[{url,title:t.message,target:`${t.provider} · ${t.repo} · ${target}`,date:new Date().toLocaleString()},...old].slice(0,100));

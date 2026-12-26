@@ -6,16 +6,17 @@ export const statusOf=(item:Item):Status=>item.remove?'Deleted':item.from?'Moved
 export function put(items:Item[],incoming:Item[]):Item[]{
   const map=new Map(items.map(item=>[item.path,item]));
   const origins=new Map(items.flatMap(item=>item.from?[[item.from,item.path] as const]:[]));
-  for(const {path,file,base} of incoming){
+  for(const {path,file,base,mode} of incoming){
     const old=map.get(path);
     const target=origins.get(path);
     const moved=target===undefined?undefined:map.get(target);
     if(moved){
-      map.set(moved.path,{path:moved.path,file:moved.file});
+      map.set(moved.path,{path:moved.path,file:moved.file,...(moved.mode&&{mode:moved.mode})});
       origins.delete(path);
     }
     const revision=old?.base||moved?.base||base;
-    map.set(path,{path,file,...(old?.from&&{from:old.from}),...(revision&&{base:revision})});
+    const kept=mode||old?.mode;
+    map.set(path,{path,file,...(old?.from&&{from:old.from}),...(revision&&{base:revision}),...(kept&&{mode:kept})});
   }
   return [...map.values()];
 }
@@ -37,6 +38,6 @@ export function shift(items:Item[],path:string,to:string,file:Blob,sha?:string):
   const old=items.find(item=>item.path===path);
   const from=old?.from||(old?.base||sha?path:undefined);
   const base=old?.base||sha;
-  const next:Item={path:to,file,...(from&&from!==to&&{from}),...(base&&{base})};
+  const next:Item={path:to,file,...(from&&from!==to&&{from}),...(base&&{base}),...(old?.mode&&{mode:old.mode})};
   return old?items.map(item=>item===old?next:item):[...items,next];
 }
