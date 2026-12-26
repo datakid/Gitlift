@@ -10,7 +10,7 @@ export const parentOf=(path:string)=>path.slice(0,Math.max(0,path.lastIndexOf('/
 export const nameOf=(path:string)=>path.slice(path.lastIndexOf('/')+1);
 export const within=(path:string,folder:string)=>path===folder||path.startsWith(folder+'/');
 export type Status='New'|'Edited'|'Moved'|'Deleted';
-export type Row={path:string;name:string;folder:boolean;locked:boolean;changes:number;entry?:Entry;item?:Item;status?:Status};
+export type Row={path:string;name:string;folder:boolean;locked:boolean;changes:number;entry?:Entry;item?:Item;status?:Status;note?:string};
 
 const toRow=(entry:Entry):Row=>{
   const folder=directory(entry);

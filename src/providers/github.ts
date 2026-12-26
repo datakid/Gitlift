@@ -5,8 +5,9 @@ import { githubPayload, type ChangeSet } from "../core/commit";
 import { text } from "../core/diff";
 import { pool } from "../core/pool";
 import { http } from "./http";
-import { checkChanges, parts, enc, moved, resolveHead, review } from "./shared";
-import type { Entry, GitProvider } from "./types";
+import { checkChanges, parts, enc, moved, resolveHead, reviewAt, reviewFromTree, touchedFolders } from "./shared";
+import { fullTree } from "./trees";
+import type { BranchInfo, Entry, Gate, GitProvider } from "./types";
 function base(repo: string) {
   return "/repos/" + parts(repo).map(enc).join("/");
 }
@@ -99,9 +100,129 @@ export function github(token: string): GitProvider {
     );
     return { url: commit.html_url, sha: commit.sha };
   }
+  const blocking = ["PULL_REQUEST", "REQUIRED_STATUS_CHECKS", "UPDATE"];
+  async function gate(repo: string, branch: string): Promise<Gate> {
+    try {
+      const [owner, name] = parts(repo);
+      const result = await request<{
+        data?: {
+          repository?: {
+            ref?: {
+              refUpdateRule?: { viewerCanPush?: boolean } | null;
+              rules?: { nodes?: ({ type?: string | null } | null)[] | null } | null;
+            } | null;
+          } | null;
+        } | null;
+      }>("POST", "/graphql", {
+        query:
+          "query BranchGate($owner:String!,$name:String!,$ref:String!){repository(owner:$owner,name:$name){ref(qualifiedName:$ref){refUpdateRule{viewerCanPush} rules(first:50){nodes{type}}}}}",
+        variables: { owner, name, ref: "refs/heads/" + branch },
+      });
+      const ref = result.data?.repository?.ref;
+      if (!ref) return "unknown";
+      const rules = (ref.rules?.nodes ?? []).map((node) => node?.type ?? "");
+      if (ref.refUpdateRule?.viewerCanPush === false)
+        return "review";
+      if (rules.some((type) => blocking.includes(type))) return "review";
+      return "open";
+    } catch {
+      return "unknown";
+    }
+  }
+  type BranchNode = {
+    name: string;
+    target?: {
+      oid?: string;
+      messageHeadline?: string;
+      committedDate?: string;
+      author?: { name?: string | null; user?: { login?: string | null } | null } | null;
+    } | null;
+    refUpdateRule?: { viewerCanPush?: boolean } | null;
+    associatedPullRequests?: {
+      nodes?: ({ number?: number; title?: string; url?: string; state?: string } | null)[] | null;
+    } | null;
+  };
+  const branchQuery =
+    "query Branches($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){refs(refPrefix:\"refs/heads/\",first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{name target{... on Commit{oid messageHeadline committedDate author{name user{login}}}} refUpdateRule{viewerCanPush} associatedPullRequests(first:10,states:OPEN){nodes{number title url state}}}}}}";
+  async function branchList(repo: string, after?: string) {
+    try {
+      const [owner, name] = parts(repo);
+      const result = await request<{
+        data?: {
+          repository?: {
+            refs?: {
+              pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } | null;
+              nodes?: (BranchNode | null)[] | null;
+            } | null;
+          } | null;
+        } | null;
+      }>("POST", "/graphql", {
+        query: branchQuery,
+        variables: { owner, name, after: after || null },
+      });
+      const refs = result.data?.repository?.refs;
+      if (!refs) throw Error("unavailable");
+      const branches: BranchInfo[] = (refs.nodes ?? []).flatMap((node) => {
+        if (!node?.name) return [];
+        const rule = node.refUpdateRule;
+        const pr = (node.associatedPullRequests?.nodes ?? []).find((p) => p?.number);
+        return [
+          {
+            name: node.name,
+            sha: node.target?.oid,
+            title: node.target?.messageHeadline || undefined,
+            author:
+              node.target?.author?.user?.login ||
+              node.target?.author?.name ||
+              undefined,
+            date: node.target?.committedDate || undefined,
+            canPush: rule ? rule.viewerCanPush !== false : undefined,
+            request:
+              pr && typeof pr.number === "number"
+                ? {
+                    number: pr.number,
+                    title: pr.title || "",
+                    url: pr.url || "",
+                  }
+                : undefined,
+          },
+        ];
+      });
+      return {
+        branches,
+        after: refs.pageInfo?.hasNextPage ? refs.pageInfo.endCursor || undefined : undefined,
+      };
+    } catch {
+      // Pull request permission is optional: fall back to the plain branch names.
+      const names = await branches(repo);
+      return { branches: names.map((name) => ({ name })) };
+    }
+  }
+  async function fullTreeOf(repo: string, sha: string) {
+    return fullTree("GitHub", repo, sha, async (r, ref) => {
+      const result = await request<{ tree: Entry[]; truncated: boolean }>(
+        "GET",
+        base(r) + "/git/trees/" + enc(ref) + "?recursive=1",
+      );
+      return result.truncated ? null : result.tree;
+    });
+  }
+  async function treeReview(d: import("../core/draft").Draft) {
+    const sha = await head(d.repo, d.branch);
+    if (!sha) return { sha, existing: new Set<string>(), blobs: new Map<string,string>(), modes: new Map<string,string>() };
+    if (touchedFolders(d) > 8) {
+      const rows = await fullTreeOf(d.repo, sha);
+      if (rows) return reviewFromTree(d, rows, sha);
+    }
+    return reviewAt(api, d, (entry) => entry.sha, sha);
+  }
   async function write(repo: string, branch: string, c: ChangeSet, progress?: Progress) {
     const size = c.upserts.reduce((sum, { base64 }) => sum + base64.size, 0);
-    if (c.upserts.length + c.deletions.length > 400 || size > 20000000)
+    if (
+      c.upserts.length + c.deletions.length > 400 ||
+      size > 20000000 ||
+      c.upserts.some(({ mode }) => mode === "100755")
+    )
       return writeTree(repo, branch, c, progress);
     const result = await request<{
       data: {
@@ -117,7 +238,9 @@ export function github(token: string): GitProvider {
     child:entry=>entry.sha,
     readBlob:(repo,sha)=>read('GitHub',repo,sha,()=>request('GET',base(repo)+'/git/blobs/'+enc(sha))),
     branches,
+    branchList,
     head,
+    gate,
     async login() {
       return (await request<{ login: string }>("GET", "/user")).login;
     },
@@ -142,14 +265,8 @@ export function github(token: string): GitProvider {
         path: dir ? dir + "/" + e.path : e.path,
       }));
     },
-    async all(repo, ref) {
-      const result = await request<{ tree: Entry[]; truncated: boolean }>(
-        "GET",
-        base(repo) + "/git/trees/" + enc(ref) + "?recursive=1",
-      );
-      return result.truncated ? null : result.tree;
-    },
-    review: (d) => review(api, d, (entry) => entry.sha),
+    all: fullTreeOf,
+    review: treeReview,
     async commit(repo, branch, c, existing, progress) {
       checkChanges(c, existing);
       if ((await head(repo, branch)) !== c.expectedHead) throw Error(moved);

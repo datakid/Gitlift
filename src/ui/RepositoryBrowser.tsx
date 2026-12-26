@@ -1,12 +1,15 @@
 import {useDeferredValue,useEffect,useMemo,useRef,useState} from 'react';
-import {BookMarked,ChevronDown,ChevronRight,FilePlus2,FolderPlus,FolderSync,FolderUp,LayoutGrid,List,PencilLine,Plus,RefreshCw,Search,Trash2,Upload,X} from 'lucide-react';
+import {BookMarked,ChevronDown,ChevronRight,FilePlus2,FolderPlus,FolderSync,FolderUp,History,LayoutGrid,List,PencilLine,Plus,RefreshCw,Search,Trash2,Upload,X} from 'lucide-react';
+import {bringBack,rewindLoader} from '../core/rewind';
+import {historyOf,rememberHistory,warmHistory} from '../providers/trees';
+import {Rewind} from './Rewind';
 import {allowed} from '../core/path';
 import {drop,put,shift} from '../core/changes';
 import {text} from '../core/diff';
 import {pool} from '../core/pool';
 import {arrange,collect,deletions,directory,group,keyOf,listing,nameOf,occupied,parentOf,replacement,search,within,type Row,type Sort} from '../core/explorer';
 import type {Item} from '../core/draft';
-import type {Entry} from '../providers/types';
+import type {Entry,Revision} from '../providers/types';
 import {idle,type WorkspaceState} from '../state/useWorkspace';
 import {FileList,type Landing} from './FileList';
 import {Glyph,Mark} from './Icon';
@@ -51,6 +54,11 @@ function Explorer({state:s}:Props){
   const {provider,repo,branch,items}=d;
   const api=service(provider);
   const tree=useRef(new Map<string,Entry[]>());
+  const now=useRef<Entry[]>([]);
+  const then=useRef<Entry[]>();
+  const loader=useRef<ReturnType<typeof rewindLoader>>();
+  const [back,setBack]=useState<{commits:Revision[];index:number}>();
+  const frozen=!!back&&back.index>0;
   const [dirs,setDirs]=useState<Map<string,Entry[]>>();
   const [root,setRoot]=useState('');
   const [whole,setWhole]=useState(true);
@@ -66,7 +74,19 @@ function Explorer({state:s}:Props){
   const held=useRef<Row[]>([]);
   const walked=useRef(false);
   const seek=useDeferredValue(query);
-  const rows=useMemo(()=>dirs?arrange(seek.trim()?search(dirs,items,seek):listing(dir,dirs.get(dir)||[],items),sort):[],[dirs,dir,items,seek,sort]);
+  const rows=useMemo(()=>{
+    if(!dirs)return [];
+    const base=seek.trim()?search(dirs,frozen?[]:items,seek):listing(dir,dirs.get(dir)||[],frozen?[]:items);
+    if(!frozen)return arrange(base,sort);
+    const current=new Map(now.current.map(entry=>[entry.path,entry]));
+    return arrange(base.map(row=>{
+      if(row.folder||!row.entry)return row;
+      const latest=current.get(row.path);
+      if(!latest)return {...row,note:'Gone now'};
+      if(latest.sha!==row.entry.sha||latest.mode!==row.entry.mode)return {...row,note:'Different now'};
+      return row;
+    }),sort);
+  },[dirs,dir,items,seek,sort,frozen,back]);
   const picked=rows.filter(row=>selection.has(row.path)&&row.status!=='Deleted');
   const lookup=(path:string)=>tree.current.get(parentOf(path))?.find(entry=>entry.path===path);
   const close=()=>{show(undefined);edit(false);};
@@ -74,20 +94,23 @@ function Explorer({state:s}:Props){
   const guard=(action:()=>void)=>dirty?confirmAction('Discard edits','You have edits that are not saved. Leave this file without them?',action):action();
 
   useEffect(()=>{
-    explorer.current={dirty,folder:page==='Files'?dir:'',home:()=>{close();reset();enter('');},close,base:path=>lookup(path)?.sha};
+    explorer.current={dirty,frozen,folder:page==='Files'?dir:'',home:()=>{close();reset();enter('');},close,base:path=>lookup(path)?.sha};
   });
   useEffect(()=>()=>{explorer.current=idle();},[explorer]);
   useEffect(()=>{
     let active=true;
     warn('');close();choose(new Set());
+    setBack(undefined);then.current=undefined;
     (async()=>{
       const sha=await api.head(repo,branch);
       const all=sha?await api.all(repo,sha):[];
       const found=all?group(all):new Map([['',await api.tree(repo,sha!)]]);
       if(!active)return;
       tree.current=found;
+      now.current=all||[];
       setDirs(found);setRoot(sha||'');setWhole(!!all);
       enter(old=>all&&found.has(old)?old:'');
+      void warmHistory(provider,repo,branch,()=>api.commits(repo,branch,1));
     })().catch(e=>{if(active){s.expire(e);warn(e instanceof Error?e.message:'Could not open the repository.');}});
     return ()=>{active=false;};
   },[provider,repo,branch,revision]);
@@ -127,7 +150,57 @@ function Explorer({state:s}:Props){
   async function present(path:string,blob:Blob,entry?:Entry){
     const content=await text(blob).catch(()=>undefined);
     edit(false);
-    show({path,blob,entry,editable:content!==undefined,pointer:!!content?.startsWith('version https://git-lfs.github.com/spec/')});
+    show({path,blob,entry,editable:!frozen&&content!==undefined,pointer:!!content?.startsWith('version https://git-lfs.github.com/spec/')});
+  }
+  function showTree(entries:Entry[]){
+    const found=group(entries);
+    tree.current=found;setDirs(found);
+  }
+  function openRewind(path?:string){
+    if(!whole){notify('This repository is too large to rewind here.');return;}
+    close();
+    void run('Loading history',async()=>{
+      const cached=path?undefined:historyOf(provider,repo,branch);
+      const rows=cached||await api.commits(repo,branch,1,path);
+      if(!rows.length)throw Error('No commits to rewind through.');
+      if(!cached&&!path)rememberHistory(provider,repo,branch,rows);
+      loader.current=rewindLoader(sha=>api.all(repo,sha));
+      setBack({commits:rows,index:0});
+    });
+  }
+  function slide(index:number){
+    if(!back)return;
+    setBack({...back,index});
+    close();
+    if(index===0){then.current=undefined;showTree(now.current);return;}
+    const commit=back.commits[index];
+    loader.current?.move(commit.sha,tree=>{
+      if(!tree){notify('This commit is too large to load here.');return;}
+      then.current=tree;showTree(tree);
+    });
+  }
+  function backToNow(){
+    loader.current?.cancel();
+    setBack(undefined);then.current=undefined;
+    if(now.current.length)showTree(now.current);
+  }
+  function bring(scope:{kind:'file';path:string}|{kind:'folder';path:string}|{kind:'all'}){
+    if(!then.current||!back)return;
+    void run('Checking what to bring back',async()=>{
+      const touched=new Set(items.flatMap(i=>i.from?[i.path,i.from]:[i.path]));
+      const plan=bringBack(now.current,then.current!,scope,touched);
+      if(!plan.restore.length&&!plan.remove.length)throw Error('Nothing here differs from now, so there is nothing to bring back.');
+      const words=[plan.restore.length?`Bring back ${count(plan.restore.length)}`:'',plan.remove.length?`${plan.restore.length?'and delete':'Delete'} ${count(plan.remove.length,'newer file')}`:''].filter(Boolean).join(' ');
+      const skipped=plan.skipped?` ${count(plan.skipped,'protected path')} skipped.`:'';
+      confirmAction('Bring back',`${words}?${skipped}`,()=>run('Bringing back',async()=>{
+        const files=new Map<string,Blob>();
+        await pool(plan.restore,4,async e=>{files.set(e.path,await api.readBlob(repo,e.sha));});
+        const current=new Map(now.current.map(entry=>[entry.path,entry]));
+        const next=drop(put(items,plan.restore.map(e=>({path:e.path,file:files.get(e.path)!,base:current.get(e.path)?.sha}))),plan.remove,path=>current.get(path)?.sha);
+        stage(next,`Brought back ${count(plan.restore.length+plan.remove.length)} from ${new Date(back!.commits[back!.index].date).toLocaleDateString()}`);
+        choose(new Set());
+      }));
+    });
   }
   const load=async(path:string)=>{
     const item=items.find(i=>i.path===path&&!i.remove);
@@ -158,6 +231,7 @@ function Explorer({state:s}:Props){
     return {paths:[...new Set([...own.map(i=>i.path),...files.keys()])],left:Math.max(0,skipped-seen.length)};
   }
   function remove(targets:Target[]){
+    if(frozen)return;
     void run('Deleting',async()=>{
       const {paths,left}=await inside(targets);
       if(!paths.length)throw Error('Nothing here can be deleted.');
@@ -168,6 +242,7 @@ function Explorer({state:s}:Props){
     });
   }
   function rename(target:Target){
+    if(frozen)return;
     const {path,folder}=target;
     prompt('Rename or move',{text:'Change the name, or change the folders in front of it to move it.',field:{label:'Path',value:path},main:{label:'Save',action:value=>{
       const to=value.trim().replace(/^\/+|\/+$/g,'');
@@ -231,6 +306,7 @@ function Explorer({state:s}:Props){
     if(!folder&&!item&&!locked&&entry?.size!==undefined&&entry.size<=262144)void api.readBlob(repo,entry.sha).catch(()=>undefined);
   }
   function create(folder:boolean){
+    if(frozen)return;
     toggle('');
     prompt(folder?'New folder':'New file',{text:folder?'Git keeps a folder once it has a file in it, so add one after this.':`It will be created in ${dir||'the top level'}.`,field:{label:'Name',value:''},main:{label:'Create',action:value=>{
       const name=value.trim().replace(/^\/+|\/+$/g,'');
@@ -246,7 +322,7 @@ function Explorer({state:s}:Props){
     }}});
   }
   function save(blob:Blob,now?:boolean){
-    if(!file)return;
+    if(!file||frozen)return;
     const {path,entry}=file;
     const next=put(items,[{path,file:blob,base:entry?.sha}]);
     stage(next,'Edited '+nameOf(path));
@@ -257,7 +333,7 @@ function Explorer({state:s}:Props){
     prompt('Commit now',{text:`Sends only ${nameOf(path)} to ${branch}. Your other changes stay here.`,field:{label:'Commit message',value:'Update '+path},main:{label:'Commit to '+branch,action:value=>void run('Committing',()=>s.commitNow(next.filter(i=>i.path===path),value,next.filter(i=>i.path!==path)))}});
   }
   function swap(files:File[]){
-    if(!files.length)return;
+    if(!files.length||frozen)return;
     void run('Comparing folders',async()=>{
       const incoming=files.map(f=>({path:f.webkitRelativePath.split('/').slice(1).join('/'),file:f}));
       const remote=await collect(tree.current.get('')||[],read,new Set());
@@ -275,6 +351,7 @@ function Explorer({state:s}:Props){
         stage(put(items,[{path:file.path,file:next,base:file.entry?.sha}]),'Replaced '+nameOf(file.path));
         await present(file.path,next,file.entry);
       }))}
+      past={whole?()=>openRewind(file.path):undefined}
       rename={()=>rename({path:file.path,folder:false,entry:file.entry})}
       remove={()=>guard(()=>remove([{path:file.path,folder:false,entry:file.entry,item:items.find(i=>i.path===file.path)}]))}/></div>
     :<section className="card">
@@ -291,9 +368,10 @@ function Explorer({state:s}:Props){
           {trailOf.map(({name,path})=><span key={path}><ChevronRight/><button {...into(path)} aria-current={path===dir?'page':undefined} onClick={()=>visit(path)}>{name}</button></span>)}
         </div>
         <div className="barEnd">
+          <button aria-label="Rewind" title={whole?'Rewind':'This repository is too large to rewind here.'} disabled={!whole} onClick={()=>openRewind()}><History/></button>
           <button aria-label="Refresh" title="Refresh" onClick={()=>refresh(n=>n+1)}><RefreshCw/></button>
           <button aria-label={view==='grid'?'Show as list':'Show as grid'} title={view==='grid'?'Show as list':'Show as grid'} onClick={()=>arrangeAs(view==='grid'?'list':'grid')}>{view==='grid'?<List/>:<LayoutGrid/>}</button>
-          <div className="popup">
+          {!frozen&&<><div className="popup">
             <button className="outlineBtn" onClick={menuButton('new')}><Plus/>New</button>
             {menu==='new'&&<aside><button onClick={()=>create(false)}><FilePlus2/>File</button><button onClick={()=>create(true)}><FolderPlus/>Folder</button></aside>}
           </div>
@@ -304,15 +382,19 @@ function Explorer({state:s}:Props){
               <button onClick={()=>s.pick(true)}><FolderUp/>Upload folder</button>
               {!dir&&!d.mirror&&<button onClick={()=>{toggle('');project.current?.click();}}><FolderSync/>Replace project</button>}
             </aside>}
-          </div>
+          </div></>}
         </div>
+      </div>}
+      {back&&<Rewind commits={back.commits} value={back.index} loaded={back.index>0?back.commits[back.index].sha.slice(0,8):undefined} onChange={slide} onClose={backToNow}/>}
+      {back&&back.index>0&&<div className="rewindBar">
+        <button className="outlineBtn" disabled={!!s.busy} onClick={()=>bring(dir?{kind:'folder',path:dir}:{kind:'all'})}>Bring back {dir?nameOf(dir):'everything'}</button>
       </div>}
       <label className="search"><Search/><input type="search" value={query} aria-label="Find files" placeholder={whole?'Find a file in any folder':'Find in opened folders'} onChange={e=>{type(e.target.value);if(selection.size)choose(new Set());}}/><kbd>/</kbd></label>
       <input ref={project} type="file" multiple hidden {...{webkitdirectory:''}} onChange={e=>{const files=Array.from(e.target.files||[]);e.target.value='';swap(files);}}/>
       {error?<div className="blank"><h3>Could not open this repository</h3><p>{error}</p><button className="outlineBtn" onClick={()=>refresh(n=>n+1)}><RefreshCw/>Try again</button></div>
       :!dirs?<div className="loading" role="status" aria-label="Opening repository">{[62,40,74,51,33].map(width=><i key={width} style={{width:width+'%'}}/>)}</div>
       :!rows.length?<div className="blank"><Glyph path="" folder big/><h3>{seek.trim()?'No files match':dir?'This folder is empty':'This repository is empty'}</h3><p>{seek.trim()?'Try part of a file or folder name.':'Drop files here, or use New and Upload above.'}</p></div>
-      :<FileList key={dir+view} rows={rows} view={view} flat={!!seek.trim()} focus={walked.current} up={()=>{if(dir)visit(parentOf(dir));}} peek={peek} hold={list=>{held.current=list;}} into={into} selection={selection} sort={sort} choose={choose} order={order} open={open} rename={rename} remove={remove}
+      :<FileList key={dir+view} readOnly={frozen} rows={rows} view={view} flat={!!seek.trim()} focus={walked.current} up={()=>{if(dir)visit(parentOf(dir));}} peek={peek} hold={list=>{held.current=list;}} into={into} selection={selection} sort={sort} choose={choose} order={order} open={open} rename={rename} remove={remove}
         undo={row=>stage(items.filter(i=>i!==row.item),`Undid changes to ${row.name}`)}
         fetch={row=>void run('Downloading '+row.name,async()=>saveFile(await load(row.path),row.name))}/>}
     </section>}

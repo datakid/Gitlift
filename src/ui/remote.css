@@ -4,8 +4,25 @@
 .remote article>button{justify-self:start;white-space:normal;text-align:left;padding:4px 0;color:var(--ink)}
 .remote article>button:hover{background:none;color:var(--link)}
 .remote article small a,.remote article>a{color:var(--link);display:inline}
+.remote>section{display:grid;gap:10px;min-width:0}
+.remote input[type=search]{width:100%;max-width:320px}
+.remote article strong{display:inline-flex;align-items:center;gap:6px}
 .tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .tools button{background:var(--hover);text-transform:capitalize}
+
+.rewind{display:grid;gap:8px;margin:0 18px 10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--hover);min-width:0}
+.rewindBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.rewindBar input[type=range]{flex:1 1 160px;min-width:0;accent-color:var(--accent)}
+.rewindBar small{overflow-wrap:anywhere}
+.rewindNote{margin:0;color:var(--soft);font-size:13px}
+.files[data-readonly] .item{cursor:default}
+.files[data-readonly] .item .open:hover{background:none;color:inherit}
+.files[data-readonly] .item .acts{visibility:hidden}
+@media(max-width:560px){
+  .rewindBar{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .rewindBar input[type=range]{grid-column:1/-1;width:100%}
+  .rewindBar strong{grid-column:1/-1}
+}
 
 .delta{min-width:0;padding:8px 0}
 .delta summary{cursor:pointer;overflow-wrap:anywhere}

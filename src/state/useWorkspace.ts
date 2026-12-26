@@ -10,7 +10,8 @@ import { type Item, type Draft } from "../core/draft";
 import { backup } from "../ui/files";
 import {plan,type Plan} from '../core/plan';
 import {SecretWarning} from '../core/validate';
-import { ProviderError } from "../providers/http";
+import { ProviderError, detailLine, needsReview } from "../providers/http";
+import type { Gate, Pitch } from "../providers/types";
 export const bytes = (n: number) =>
   n < 1024
     ? n + " B"
@@ -26,12 +27,48 @@ export type Pending = { text: string; field?: { label: string; value: string; op
 
 export const idle = () => ({
   dirty: false,
+  frozen: false,
   folder: '',
   home: () => {},
   close: () => {},
   base: (_path: string): string | undefined => undefined,
 });
 
+export function reviewBranch(message: string, at = Date.now()) {
+  const slug =
+    message
+      .trim()
+      .split("\n")[0]
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 32)
+      .replace(/-+$/g, "") || "changes";
+  const now = new Date(at);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `lift/${slug}-${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+}
+export function reviewPitch(message: string, at = Date.now()): Pitch {
+  const clean = message.trim();
+  return {
+    source: reviewBranch(clean, at),
+    title: clean.split("\n")[0] || "Changes",
+    description: clean,
+  };
+}
+export async function sendForReview(
+  steps: {
+    createBranch: (source: string, from: string) => Promise<void>;
+    commit: (source: string) => Promise<void>;
+    openProposal: (pitch: Pitch) => Promise<string>;
+  },
+  pitch: Pitch,
+  head: string,
+) {
+  await steps.createBranch(pitch.source, head);
+  await steps.commit(pitch.source);
+  return steps.openProposal(pitch);
+}
 export function useWorkspace() {
   const auth = useAccounts();
   const {
@@ -94,6 +131,7 @@ export function useWorkspace() {
   const [revision,refresh]=useState(0);
   const [review, compare] = useState<Plan[]>(),
     [index, highlight] = useState(0);
+  const [gate, setGate] = useState<Gate>();
   const file = useRef<HTMLInputElement>(null),
     folder = useRef<HTMLInputElement>(null),
     json = useRef<HTMLInputElement>(null),
@@ -149,6 +187,7 @@ export function useWorkspace() {
     toggle("");
     warn("");
     secret("");
+    setGate(undefined);
     show(name);
   }
   useEffect(() => {
@@ -186,7 +225,9 @@ export function useWorkspace() {
       await job();
     } catch (e) {
       expire(e);
-      const text = e instanceof Error ? e.message : "Could not complete action";
+      const text =
+        (e instanceof Error ? e.message : "Could not complete action") +
+        detailLine(e);
       warn(text);
       notify(text);
     } finally {
@@ -264,8 +305,20 @@ export function useWorkspace() {
         return (d.mirror?destinations[j].provider+': ':'')+row.status+(row.conflict?' · conflict':'');
       }).join(' · ')));
       rememberStatus({draft:d,revision,labels});
-      if(!statusOnly)compare(plans);
+      if(!statusOnly){
+        compare(plans);
+        setGate(d.mirror ? undefined : await ruleGate(d));
+      }
     });
+  }
+  async function ruleGate(t: Draft): Promise<Gate | undefined> {
+    const api = service(t.provider);
+    if (!api.gate) return undefined;
+    try {
+      return await api.gate(t.repo, t.branch);
+    } catch {
+      return "unknown";
+    }
   }
   const [proposalUrl,link]=useState('');
   async function movedReview(t:Draft,previous:Plan){
@@ -311,16 +364,43 @@ export function useWorkspace() {
           throw Error(`${t.provider} branch changed. Latest differences loaded. Review before confirming again.`);
         }
       }
+      if(pitch && destinations.length===1){
+        const t=destinations[0];
+        let created=false;
+        try{
+          const url=await sendForReview({
+            createBranch:async(source,from)=>{await service(t.provider).createBranch(t.repo,source,from);created=true;},
+            commit:async(source)=>{if(review[0].changes.length)await send(t,review[0],source);},
+            openProposal:p=>service(t.provider).openProposal(t.repo,t.branch,p),
+          },pitch,review[0].sha!);
+          refresh(n=>n+1);
+          patch({items:[],message:""});
+          link(url);
+          open('Push successful');
+        }catch(e){
+          expire(e);
+          throw Error(
+            (created?`Created ${pitch.source}. Check its history before retrying. `:'')+
+            (e instanceof Error?e.message:"Push failed")+
+            detailLine(e),
+          );
+        }
+        return;
+      }
       if(pitch) await service(d.provider).createBranch(d.repo,pitch.source,review[0].sha!);
       for (const [i, t] of destinations.entries()) {
         try {
           if (!review[i].changes.length) continue;
           await send(t, review[i], pitch?.source||t.branch);
         } catch (e) {
+          expire(e);
+          if (!pitch && destinations.length === 1 && needsReview(e)) {
+            setGate("review");
+            throw Error(`${t.branch} only accepts reviewed changes. Nothing was lost.`);
+          }
           compare(undefined);
           const pending = i ? `Still staged: ${destinations.slice(i).map(target => target.provider).join(', ')}. Earlier destinations completed. ` : '';
           if (i) update({ ...t, mirror: destinations[i+1] ? { provider: "Codeberg", repo: destinations[i+1].repo, branch: destinations[i+1].branch } : undefined });
-          expire(e);
           if(!pitch&&e instanceof Error&&e.message.includes('Branch changed')){
             try {
               const next=await movedReview(t,review[i]);
@@ -336,6 +416,7 @@ export function useWorkspace() {
               t.provider +
               ": " +
               (e instanceof Error ? e.message : "Push failed") +
+              detailLine(e) +
               " Check the branch before retrying.",
           );
         }
@@ -489,6 +570,7 @@ export function useWorkspace() {
     repository,
     branch,
     prepare,
+    gate,
     statuses,
     checkStatus:()=>checkFiles(true),
     push,

@@ -20,6 +20,7 @@ type Props=Actions&{
   view:string;
   flat:boolean;
   focus:boolean;
+  readOnly?:boolean;
   selection:Set<string>;
   sort:Sort;
   choose:(paths:Set<string>)=>void;
@@ -30,7 +31,7 @@ type Live=Actions&{toggle:(index:number,range:boolean)=>void;grab:(row:Row)=>voi
 export const selectable=(row:Row)=>!row.locked&&row.status!=='Deleted';
 
 const Line=memo(function Line({row,index,on,grid,flat,live}:{row:Row;index:number;on:boolean;grid:boolean;flat:boolean;live:RefObject<Live>}){
-  const {path,name,folder,status,locked,changes}=row;
+  const {path,name,folder,status,locked,changes,note}=row;
   const size=sizeOf(row);
   const timer=useRef(0);
   const free=selectable(row);
@@ -50,7 +51,7 @@ const Line=memo(function Line({row,index,on,grid,flat,live}:{row:Row;index:numbe
       <Glyph path={path} folder={folder} big={grid}/>
       <span className="name">{name}{flat&&parentOf(path)&&<small>{parentOf(path)}</small>}</span>
     </button>
-    <span className="state">{status?<b data-status={status}>{status}</b>:changes?<b>{changes} changed</b>:locked?<Lock aria-label="Protected"/>:null}</span>
+    <span className="state">{status?<b data-status={status}>{status}</b>:note?<b>{note}</b>:changes?<b>{changes} changed</b>:locked?<Lock aria-label="Protected"/>:null}</span>
     <span className="size">{!folder&&size!==undefined?bytes(size):''}</span>
     <span className="acts">
       {row.item?<button title="Undo this change" aria-label={'Undo change to '+name} onClick={()=>act().undo(row)}><Undo2/></button>
@@ -63,12 +64,12 @@ const Line=memo(function Line({row,index,on,grid,flat,live}:{row:Row;index:numbe
   </div>;
 });
 
-export function FileList({rows,view,flat,focus,selection,sort,choose,order,up,...actions}:Props){
+export function FileList({rows,view,flat,focus,readOnly,selection,sort,choose,order,up,...actions}:Props){
   const [limit,extend]=useState(200);
   const anchor=useRef(-1);
   const box=useRef<HTMLDivElement>(null);
   const grid=view==='grid';
-  const choices=rows.filter(selectable);
+  const choices=readOnly?[]:rows.filter(selectable);
   const picked=choices.filter(row=>selection.has(row.path));
   const all=picked.length>0&&picked.length===choices.length;
   function toggle(index:number,range:boolean){
@@ -112,14 +113,14 @@ export function FileList({rows,view,flat,focus,selection,sort,choose,order,up,..
     }
   }
   const head=(by:Sort['by'],label:string)=><button onClick={()=>order({by,down:sort.by===by&&!sort.down})}>{label}{sort.by===by&&(sort.down?<ArrowDown/>:<ArrowUp/>)}</button>;
-  return <div className="files" ref={box} data-view={view} data-picking={picked.length>0} onKeyDown={keys}>
+  return <div className="files" ref={box} data-view={view} data-picking={picked.length>0} data-readonly={readOnly||undefined} onKeyDown={keys}>
     <div className="columns">
       <input type="checkbox" aria-label="Select all" disabled={!choices.length} checked={all} ref={input=>{if(input)input.indeterminate=picked.length>0&&!all;}} onChange={()=>choose(all?new Set():new Set(choices.map(row=>row.path)))}/>
       {head('name','Name')}
       {head('size','Size')}
     </div>
     <div className="items" role="list">
-      {rows.slice(0,limit).map((row,index)=><Line key={row.path} row={row} index={index} on={selection.has(row.path)} grid={grid} flat={flat} live={live}/>)}
+      {rows.slice(0,limit).map((row,index)=><Line key={row.path} row={readOnly?{...row,locked:true}:row} index={index} on={selection.has(row.path)} grid={grid} flat={flat} live={live}/>)}
     </div>
     {rows.length>limit&&<More left={rows.length-limit} next={()=>extend(limit+300)}/>}
   </div>;

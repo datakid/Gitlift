@@ -4,16 +4,31 @@ import {allowed} from '../core/path';
 import type {Props} from './RepositoryBrowser';
 import type {Revision,Difference,Entry} from '../providers/types';
 import type {Item} from '../core/draft';
+import {historyOf,rememberHistory} from '../providers/trees';
 import {DiffView} from './DiffView';
+const dayOf=(date:string)=>new Date(date).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 export function Timeline({state:s}:Props){
   const {d,run,service,confirmAction,notify,patch}=s;
   const {provider,repo,branch}=d,api=service(provider);
-  const [page,turn]=useState(1),[commits,set]=useState<Revision[]>(),[error,warn]=useState('');
+  const [page,turn]=useState(1);
+  const [commits,set]=useState<Revision[]|undefined>(()=>historyOf(provider,repo,branch));
+  const [older,setOlder]=useState(true);
+  const [error,warn]=useState('');
   const [target,type]=useState(''),[revision,pick]=useState<Revision>(),[changes,show]=useState<Difference[]>();
   useEffect(()=>{
     let active=true;
-    set(undefined);warn('');
-    api.commits(repo,branch,page).then(rows=>{if(active)set(rows);}).catch(e=>{if(active){s.expire(e);warn(e.message);}});
+    warn('');
+    api.commits(repo,branch,page).then(rows=>{
+      if(!active)return;
+      setOlder(rows.length===30);
+      set(old=>{
+        const base=page===1?[]:old||[];
+        const seen=new Set(base.map(c=>c.sha));
+        const next=[...base,...rows.filter(c=>!seen.has(c.sha))];
+        rememberHistory(provider,repo,branch,next);
+        return next;
+      });
+    }).catch(e=>{if(active){s.expire(e);warn(e.message);}});
     return ()=>{active=false;};
   },[page]);
   const blob=(entry?:Entry)=>entry?api.readBlob(repo,entry.sha):Promise.resolve(new Blob());
@@ -58,11 +73,19 @@ export function Timeline({state:s}:Props){
       {regular(after||before)&&allowed(path)&&<button onClick={()=>run('Restoring file',async()=>{await s.add([{path,file:await blob(after||before)}]);})}>Stage {after?'this version':'previous version'}</button>}
     </article>)}
   </div>;
+  const days: {day:string;rows:Revision[]}[]=[];
+  for(const c of commits||[]){
+    const day=dayOf(c.date),last=days[days.length-1];
+    if(last&&last.day===day)last.rows.push(c);else days.push({day,rows:[c]});
+  }
   return <div className="remote">
     <label>Compare {branch} to<input placeholder="Other branch" value={target} onChange={e=>type(e.target.value)}/></label>
     <button disabled={!target} onClick={()=>compare()}>Compare branch tips</button>
     {error||(!commits?'Loading history…':!commits.length?'No more commits.':'')}
-    {commits?.map(c=><article key={c.sha}><button onClick={()=>compare(c)}>{c.title}</button><small>{c.author} · {new Date(c.date).toLocaleString()} · <a href={/^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\//.test(c.url)?c.url:undefined} target="_blank" rel="noreferrer">{c.sha.slice(0,8)} ↗</a></small></article>)}
-    <div className="tools"><button disabled={page===1} onClick={()=>turn(page-1)}>Newer</button>{page}<button disabled={commits?.length!==30} onClick={()=>turn(page+1)}>Older</button></div>
+    {days.map(({day,rows})=><section key={day}>
+      <h3>{day}</h3>
+      {rows.map(c=><article key={c.sha}><button onClick={()=>compare(c)}>{c.title}</button><small>{c.author} · {new Date(c.date).toLocaleString()} · <a href={/^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\//.test(c.url)?c.url:undefined} target="_blank" rel="noreferrer">{c.sha.slice(0,8)} ↗</a></small></article>)}
+    </section>)}
+    <div className="tools"><button disabled={page===1} onClick={()=>turn(page-1)}>Newer</button>{page}<button disabled={!older} onClick={()=>turn(page+1)}>Older</button></div>
   </div>;
 }

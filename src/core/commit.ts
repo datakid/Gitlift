@@ -19,7 +19,7 @@ export function githubPayload(
       input: {
         branch: {
           repositoryNameWithOwner: repo,
-          refName: "refs/heads/" + branch,
+          branchName: branch,
         },
         expectedHeadOid: changes.expectedHead,
         message: { headline, body: rest.join("\n") },

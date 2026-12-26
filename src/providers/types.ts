@@ -7,10 +7,14 @@ export type Review = { sha: string | null; existing: Set<string>; blobs: Map<str
 export type Proposal={description?:string;checks?:string;id:number;title:string;source:string;target:string;sha:string;state:string;url:string};
 export type Pitch={source:string;title:string;description:string};
 export type Decision='merge'|'squash'|'close';
+export type Gate='open'|'review'|'unknown';
+export type BranchInfo={name:string;sha?:string;title?:string;author?:string;date?:string;canPush?:boolean;request?:{number:number;title:string;url:string}};
+export type BranchPage={branches:BranchInfo[];after?:string};
 export type Revision={sha:string;parents:string[];title:string;date:string;author:string;url:string};
 export type Difference={path:string;before?:Entry;after?:Entry};
 export interface GitProvider {
   revertCommit?(repo:string,branch:string,sha:string,head:string):Promise<string>;
+  gate?(repo:string,branch:string):Promise<Gate>;
   commits(repo:string,branch:string,page:number,path?:string):Promise<Revision[]>;
   compare(repo:string,base:string,head:string):Promise<Difference[]>;
   createBranch(repo:string,name:string,fromSha:string):Promise<void>;
@@ -23,6 +27,7 @@ export interface GitProvider {
   login(): Promise<string>;
   repos(): Promise<Repo[]>;
   branches(repo: string): Promise<string[]>;
+  branchList?(repo: string, after?: string): Promise<BranchPage>;
   head(repo: string, branch: string): Promise<string | null>;
   tree(repo: string, ref: string, dir?: string): Promise<Entry[]>;
   all(repo: string, ref: string): Promise<Entry[] | null>;

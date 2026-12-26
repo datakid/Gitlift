@@ -285,7 +285,7 @@ dialog::backdrop{background:#0b171180;animation:fade .16s}
 .options kbd{margin-left:auto}
 .history{justify-content:space-between!important}
 .history small{display:block}
-.error{color:var(--gone)!important}
+.error{color:var(--gone)!important;white-space:pre-line}
 .toast{position:fixed;z-index:30;left:50%;bottom:26px;translate:-50% 0;display:flex;align-items:center;gap:12px;width:max-content;max-width:92vw;padding:11px 18px;border-radius:12px;background:var(--ink);color:var(--card);font-weight:520;box-shadow:var(--float)}
 .toast button{min-height:28px;padding:2px 8px;margin-right:-8px;color:inherit;text-decoration:underline;text-underline-offset:3px}
 .toast button:hover{background:color-mix(in srgb,var(--card) 18%,transparent);color:inherit}
