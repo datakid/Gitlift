@@ -39,4 +39,4 @@ async function retrieve(key:string,sha:string,load:Load){
   } catch {}
   return file;
 }
-export function resetCache(){memory.clear();resetTreeCache();return update<Cache>(store,()=>[]).catch(()=>undefined);}
+export function resetCache(){memory.clear();resetTreeCache();try{return update<Cache>(store,()=>[]).catch(()=>undefined);}catch{return Promise.resolve();}}

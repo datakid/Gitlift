@@ -19,6 +19,7 @@ type Props={
   replace:(file:File)=>void;
   rename:()=>void;
   remove:()=>void;
+  past?:()=>void;
 };
 function Media({blob,path}:{blob:Blob;path:string}){
   const {type,mime}=kindOf(path);
@@ -35,7 +36,7 @@ function Media({blob,path}:{blob:Blob;path:string}){
   if(type==='audio')return <audio controls src={url} onError={()=>fail(true)}/>;
   return <video controls playsInline src={url} onError={()=>fail(true)}/>;
 }
-export function Viewer({file,latest,dirty,direct,edit,back,save,replace,rename,remove}:Props){
+export function Viewer({file,latest,dirty,direct,edit,back,save,replace,rename,remove,past}:Props){
   const {path,blob,editable,pointer}=file;
   const kind=kindOf(path);
   const media=kind.type!=='file';
@@ -50,6 +51,7 @@ export function Viewer({file,latest,dirty,direct,edit,back,save,replace,rename,r
       <div className="acts">
         {media&&editable&&<button aria-pressed={code} onClick={()=>show(!code)} disabled={dirty}>{code?'Preview':'Edit code'}</button>}
         <button title="Download" aria-label="Download" onClick={()=>saveFile(latest,nameOf(path))}><Download/></button>
+        {past&&<button title="Past versions" aria-label="Past versions" disabled={dirty} onClick={past}>Past versions</button>}
         <button title="Replace with another file" aria-label="Replace with another file" onClick={()=>input.current?.click()}><Replace/></button>
         <button title="Rename or move" aria-label="Rename or move" disabled={dirty} onClick={rename}><PencilLine/></button>
         <button title="Delete" aria-label="Delete" onClick={remove}><Trash2/></button>

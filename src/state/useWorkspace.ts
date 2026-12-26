@@ -27,6 +27,7 @@ export type Pending = { text: string; field?: { label: string; value: string; op
 
 export const idle = () => ({
   dirty: false,
+  frozen: false,
   folder: '',
   home: () => {},
   close: () => {},

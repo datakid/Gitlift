@@ -25,6 +25,14 @@
 - **Upload → Replace project** at the top level swaps the project for a local folder. Files missing from that folder are marked as deleted. The uploaded `.gitignore` rules apply. Review the result before pushing.
 - Drafts and push logs use the existing IndexedDB `gitlift-v1` record. `check.html` runs the file manager against a mock repository. Large trees can take time or hit provider limits; browser file access, memory, storage quotas and provider commit limits still apply.
 
+## Rewind, review and speed
+
+- **Rewind** beside Refresh turns the folder into a time machine. Slide to an earlier commit and the folder shows what it was then, with `Different now` or `Gone now` on files that changed. **Bring back** restores one file, the open folder or everything at the top level as a single staged step (Undo works, nothing is sent until you push). Limits: repositories whose full tree is truncated cannot rewind, protected paths are skipped and counted, and one bring-back is capped at 200 changes. A draft that already touches an affected path stops the action. **Past versions** on a file opens Rewind at a commit that touched it.
+- **Send for review.** When GitHub reports that a branch only takes reviewed changes (rules or `viewerCanPush`), the review offers **Send for review**: it creates `lift/<message>-<MMDD-HHmm>`, makes one commit there and opens a pull request into the branch, never writing to it directly. **Push to <branch> anyway** stays available. A protected rejection keeps the draft and shows the provider's message.
+- **Push errors** show the friendly message first and `GitHub said: …` below it, with the token removed and the provider text cut to 200 characters.
+- **Caches are memory only.** Full trees (last 12), history pages and branch details live in memory for the tab and are cleared on disconnect or Reset workspace. Nothing new is written to disk. History shows cached pages at once and refreshes in the background; opening a commit compares cached trees, and reviewing a push that touches more than 8 folders reuses them.
+- **CI** (`.github/workflows/ci.yml`) runs `npm test` and `npm run build` (type check + build), then a live test (`npm run test:live`, `src/live/github.live.ts`) against a temporary `gitlift-ci/<run>` branch: 134 files, a 194-change commit and 401 new files. It also pushes to `protected-check`, which must exist with a rule that requires pull requests.
+
 ## Run locally
 
 Use Node.js 22.12+ and npm. No local Git checkout is required to use the running app.
