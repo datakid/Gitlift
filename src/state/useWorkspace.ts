@@ -365,20 +365,24 @@ export function useWorkspace() {
         }
       }
       if(pitch && destinations.length===1){
-        const t=destinations[0];
-        let created=false;
+        const t=destinations[0],api=service(t.provider);
+        let created=false,committed=false;
         try{
-          const url=await sendForReview({
-            createBranch:async(source,from)=>{await service(t.provider).createBranch(t.repo,source,from);created=true;},
-            commit:async(source)=>{if(review[0].changes.length)await send(t,review[0],source);},
-            openProposal:p=>service(t.provider).openProposal(t.repo,t.branch,p),
-          },pitch,review[0].sha!);
-          refresh(n=>n+1);
-          patch({items:[],message:""});
-          link(url);
-          open('Push successful');
+          link(await sendForReview({
+            createBranch:async(source,from)=>{await api.createBranch(t.repo,source,from);created=true;},
+            commit:async(source)=>{
+              if(review[0].changes.length)await send(t,review[0],source);
+              committed=true;
+              refresh(n=>n+1);
+              patch({items:[],message:""});
+              open('Push successful');
+            },
+            openProposal:p=>api.openProposal(t.repo,t.branch,p),
+          },pitch,review[0].sha!));
         }catch(e){
           expire(e);
+          if(committed) throw Error(`Committed on ${pitch.source}. Proposal not confirmed. Check the provider before opening one manually.`+detailLine(e));
+          if(created) compare(undefined);
           throw Error(
             (created?`Created ${pitch.source}. Check its history before retrying. `:'')+
             (e instanceof Error?e.message:"Push failed")+
@@ -396,7 +400,7 @@ export function useWorkspace() {
           expire(e);
           if (!pitch && destinations.length === 1 && needsReview(e)) {
             setGate("review");
-            throw Error(`${t.branch} only accepts reviewed changes. Nothing was lost.`);
+            throw Error(`${t.branch} only accepts reviewed changes. Nothing was lost.`+detailLine(e));
           }
           compare(undefined);
           const pending = i ? `Still staged: ${destinations.slice(i).map(target => target.provider).join(', ')}. Earlier destinations completed. ` : '';

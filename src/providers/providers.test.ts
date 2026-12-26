@@ -237,6 +237,12 @@ it("reports a stale head as a moved branch, not a protected one", async () => {
   expect(failure.code).toBeUndefined();
   expect(failure.detail).toBe("is at 001 but expected 002");
 });
+it.each(["GitLab", "Codeberg"] as const)("keeps today's behaviour for a %s protected branch error", async (name) => {
+  vi.stubGlobal("fetch", async () => json({ message: "protected branch hook declined" }, 403, { "x-ratelimit-remaining": "5" }));
+  const error = await http(name, "").request("POST", "/x", {}).catch((e: unknown) => e);
+  expect((error as ProviderError).code).toBeUndefined();
+  expect((error as ProviderError).message).toContain("Access denied");
+});
 it("keeps the generic 403 message for ordinary access errors", async () => {
   vi.stubGlobal("fetch", async () => json({ message: "Resource not accessible" }, 403, { "x-ratelimit-remaining": "5" }));
   const error = await http("GitHub", "").request("POST", "/graphql", {}).catch((e: unknown) => e);

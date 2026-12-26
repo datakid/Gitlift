@@ -62,7 +62,7 @@ function limited({ status, headers }: Response, detail: string) {
     /rate limit/i.test(detail)
   );
 }
-function reason(response: Response, detail: string) {
+function reason(response: Response, detail: string, guarded: boolean) {
   const { status, headers } = response;
   if (status === 401) return "Token rejected. Reconnect with a valid token.";
   if (status === 413)
@@ -74,7 +74,7 @@ function reason(response: Response, detail: string) {
     (headers.has("x-github-sso") || /saml|sso/i.test(detail))
   )
     return "Your organization requires single sign-on. Authorize your token through SSO and reconnect.";
-  if (protectedDetail.test(detail))
+  if (guarded)
     return "This branch only accepts reviewed changes. Send for review instead.";
   if (status === 403)
     return "Access denied. Check token permissions and branch protection.";
@@ -150,12 +150,13 @@ export function http(provider: "GitHub" | "GitLab" | "Codeberg", token: string) 
         await sleep(wait * 1000 + 500);
         continue;
       }
+      const guarded = provider === "GitHub" && protectedDetail.test(detail);
       throw new ProviderError(
         response.status,
         provider,
-        reason(response, detail),
+        reason(response, detail, guarded),
         redacted(detail, token),
-        protectedDetail.test(detail) ? "protected" : undefined,
+        guarded ? "protected" : undefined,
       );
     }
   }
