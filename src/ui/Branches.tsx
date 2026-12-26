@@ -55,6 +55,21 @@ export function Branches({state:s}:Props){
       setDiff({name:row.name,rows:await api.compare(repo,from,to)});
     });
   }
+  function switchTo(next:string){
+    if(!s.canLeaveEditor())return;
+    s.patch({branch:next});
+    notify('Switched to '+next);
+  }
+  function branchFrom(row:BranchInfo){
+    if(!s.canLeaveEditor())return;
+    s.prompt('New branch',{text:`Create a branch from ${row.name} and switch to it. No files change.`,field:{label:'Name',value:'updates/'+row.name.split('/').pop()},main:{label:'Create branch',action:value=>run('Creating branch',async()=>{
+      const next=value.trim();
+      const sha=row.sha||await api.head(repo,row.name);
+      if(!sha)throw Error('Make a first commit before branching.');
+      await api.createBranch(repo,next,sha);
+      switchTo(next);
+    })}});
+  }
   const shown=useMemo(()=>{
     const q=filter.trim().toLowerCase();
     return (list||[]).filter(b=>b.name.toLowerCase().includes(q));
@@ -77,7 +92,7 @@ export function Branches({state:s}:Props){
       <button aria-expanded={expanded} onClick={()=>expanded?view(undefined):run('Reading proposal',async()=>view(await service(provider).proposal(repo,p.id)))}>{expanded?'Hide details':'View proposal'}</button>
       {expanded&&<><p>{p.description||'No description.'}</p><small>Revision {p.sha?.slice(0,8)||'unavailable'} · Review status: {p.checks||'Check on provider'}</small></>}
       <a href={/^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\//.test(p.url)?p.url:undefined} target="_blank" rel="noreferrer">Review files & checks ↗</a>
-      <div className="tools">{(['merge','squash','close'] as const).map(action=><button key={action} onClick={()=>decide(p,action)}>{action}</button>)}</div></article>;})}
+      <div className="tools">{(['merge','squash','close'] as const).map(action=><button key={action} onClick={()=>decide(p,action)}>{action[0].toUpperCase()+action.slice(1)}</button>)}</div></article>;})}
     <strong>Branches</strong>
     <input type="search" aria-label="Filter branches" placeholder="Filter branches" value={filter} onChange={e=>setFilter(e.target.value)}/>
     {!list?<p>Loading branches…</p>:!shown.length?<p>No branches match.</p>:shown.map(row=>{
@@ -88,16 +103,9 @@ export function Branches({state:s}:Props){
         {row.date&&<small>{row.author?row.author+' · ':''}{new Date(row.date).toLocaleString()}</small>}
         {request&&<a href={/^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\//.test(request.url)?request.url:undefined} target="_blank" rel="noreferrer">#{request.id} {request.title} ↗</a>}
         <div className="tools">
-          {row.name!==branch&&<button onClick={()=>s.patch({branch:row.name})}>Switch</button>}
-          <button onClick={()=>compareWith(row)}>Compare with current</button>
-          <button onClick={()=>{type(row.name);confirmAction('New branch',`Create a new branch from ${row.name}?`,()=>{
-            const from=window.prompt('New branch name','updates/'+row.name.split('/').pop());
-            if(from)run('Creating branch',async()=>{
-              const sha=row.sha||await api.head(repo,row.name);
-              if(!sha)throw Error('Make a first commit before branching.');
-              await api.createBranch(repo,from,sha);s.patch({branch:from});notify('Switched to '+from);
-            });
-          });}}>New branch from here</button>
+          {row.name!==branch&&<button onClick={()=>switchTo(row.name)}>Switch</button>}
+          {row.name!==branch&&<button onClick={()=>compareWith(row)}>Compare with current</button>}
+          <button onClick={()=>branchFrom(row)}>New branch from here</button>
         </div>
         {diff?.name===row.name&&<small>{diff.rows.length?diff.rows.slice(0,40).map(d=>(d.before?'':d.after?'New ':'Deleted ')+d.path).join(' · '):'No differences.'}</small>}
       </article>;

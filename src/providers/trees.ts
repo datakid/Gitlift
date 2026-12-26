@@ -58,6 +58,27 @@ export function rememberHistory(
   );
 }
 
+export function mergeHistory(cached: Revision[] | undefined, fresh: Revision[]) {
+  const last = fresh[fresh.length - 1]?.sha;
+  const at = cached?.findIndex((row) => row.sha === last) ?? -1;
+  if (fresh.length < 30 || at < 0) return fresh;
+  const seen = new Set(fresh.map((row) => row.sha));
+  return [...fresh, ...cached!.slice(at + 1).filter((row) => !seen.has(row.sha))];
+}
+
+export async function refreshHistory(
+  provider: string,
+  repo: string,
+  branch: string,
+  load: () => Promise<Revision[]>,
+) {
+  const gen = generation;
+  const fresh = await load();
+  const rows = mergeHistory(historyOf(provider, repo, branch), fresh);
+  if (gen === generation) rememberHistory(provider, repo, branch, rows);
+  return { rows, full: fresh.length === 30 };
+}
+
 export async function warmHistory(
   provider: string,
   repo: string,
@@ -65,9 +86,7 @@ export async function warmHistory(
   load: () => Promise<Revision[]>,
 ) {
   if (historyOf(provider, repo, branch)) return;
-  try {
-    rememberHistory(provider, repo, branch, await load());
-  } catch {}
+  await refreshHistory(provider, repo, branch, load).catch(() => undefined);
 }
 
 export function branchMemory(provider: string, repo: string) {

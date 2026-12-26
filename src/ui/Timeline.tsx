@@ -4,33 +4,37 @@ import {allowed} from '../core/path';
 import type {Props} from './RepositoryBrowser';
 import type {Revision,Difference,Entry} from '../providers/types';
 import type {Item} from '../core/draft';
-import {historyOf,rememberHistory} from '../providers/trees';
+import {historyOf,refreshHistory,rememberHistory} from '../providers/trees';
 import {DiffView} from './DiffView';
 const dayOf=(date:string)=>new Date(date).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 export function Timeline({state:s}:Props){
   const {d,run,service,confirmAction,notify,patch}=s;
   const {provider,repo,branch}=d,api=service(provider);
-  const [page,turn]=useState(1);
   const [commits,set]=useState<Revision[]|undefined>(()=>historyOf(provider,repo,branch));
-  const [older,setOlder]=useState(true);
+  const [older,setOlder]=useState(()=>(commits?.length||0)>=30);
   const [error,warn]=useState('');
   const [target,type]=useState(''),[revision,pick]=useState<Revision>(),[changes,show]=useState<Difference[]>();
   useEffect(()=>{
     let active=true;
     warn('');
-    api.commits(repo,branch,page).then(rows=>{
+    refreshHistory(provider,repo,branch,()=>api.commits(repo,branch,1)).then(({rows,full})=>{
       if(!active)return;
-      setOlder(rows.length===30);
-      set(old=>{
-        const base=page===1?[]:old||[];
-        const seen=new Set(base.map(c=>c.sha));
-        const next=[...base,...rows.filter(c=>!seen.has(c.sha))];
-        rememberHistory(provider,repo,branch,next);
-        return next;
-      });
+      setOlder(full);
+      set(rows);
     }).catch(e=>{if(active){s.expire(e);warn(e.message);}});
     return ()=>{active=false;};
-  },[page]);
+  },[]);
+  function loadOlder(){
+    run('Loading history',async()=>{
+      const loaded=commits||[];
+      const rows=await api.commits(repo,branch,Math.floor(loaded.length/30)+1);
+      const seen=new Set(loaded.map(c=>c.sha));
+      const next=[...loaded,...rows.filter(c=>!seen.has(c.sha))];
+      rememberHistory(provider,repo,branch,next);
+      set(next);
+      setOlder(rows.length===30);
+    });
+  }
   const blob=(entry?:Entry)=>entry?api.readBlob(repo,entry.sha):Promise.resolve(new Blob());
   const regular=(e?:Entry)=>!e||e.mode==='100644'||e.mode==='100755';
   function compare(c?:Revision){
@@ -86,6 +90,6 @@ export function Timeline({state:s}:Props){
       <h3>{day}</h3>
       {rows.map(c=><article key={c.sha}><button onClick={()=>compare(c)}>{c.title}</button><small>{c.author} · {new Date(c.date).toLocaleString()} · <a href={/^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\//.test(c.url)?c.url:undefined} target="_blank" rel="noreferrer">{c.sha.slice(0,8)} ↗</a></small></article>)}
     </section>)}
-    <div className="tools"><button disabled={page===1} onClick={()=>turn(page-1)}>Newer</button>{page}<button disabled={!older} onClick={()=>turn(page+1)}>Older</button></div>
+    {!!commits?.length&&<div className="tools"><button disabled={!older} onClick={loadOlder}>Older</button></div>}
   </div>;
 }

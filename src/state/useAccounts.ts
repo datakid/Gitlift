@@ -2,6 +2,10 @@ import {callback} from '../providers/oauth';
 import { useState,useEffect,useRef } from "react";
 import type { Account, Repo } from "../providers/types";
 import { getProvider } from "../providers";
+import { resetCache } from "../providers/blob";
+export function signedOut(before: Record<string, Account>, after: Record<string, Account>) {
+  return Object.entries(before).some(([name, account]) => after[name]?.token !== account.token);
+}
 export function useAccounts() {
   const [remember,retain]=useState(false);
   const [signIn,status]=useState('');
@@ -17,6 +21,11 @@ export function useAccounts() {
     [branches, setBranches] = useState<string[]>([]),
     [provider, choose] = useState("GitHub"),
     [token, secret] = useState("");
+  const known=useRef(accounts);
+  useEffect(()=>{
+    if(signedOut(known.current,accounts))void resetCache();
+    known.current=accounts;
+  },[accounts]);
   useEffect(()=>{
     try {
       const rows=Object.entries(accounts).filter(([,v])=>v.remember);
