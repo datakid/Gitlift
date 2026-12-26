@@ -208,7 +208,14 @@ function Explorer({state:s}:Props){
     const {path,commits:rows}=versions;
     const commits=timeline(rows,root);
     const index=commits.findIndex(c=>c.sha===chosen.sha);
-    if(index<1){backToNow();return;}
+    if(index<1){
+      if(!back){setVersions(undefined);return;}
+      backToNow();
+      enter(parentOf(path));
+      const entry=group(now.current).get(parentOf(path))?.find(e=>e.path===path);
+      if(entry)void run('Opening '+nameOf(path),async()=>present(path,await api.readBlob(repo,entry.sha),entry));
+      return;
+    }
     leaveRewind();
     setBack({commits,index,page:2,more:rows.length===30,path});
     travel(commits,index,path);

@@ -5,7 +5,7 @@ import * as idb from './idb.js';
 import * as diff from './diff.js';
 import ignore from './ignore.js';
 
-const files=['main.tsx','App.tsx',...['changes','commit','diff','draft','encode','explorer','hash','ignore','kind','path','plan','pool','validate'].map(n=>`core/${n}.ts`),...['blob','codeberg','github','gitlab','history','http','index','oauth','proposals','shared','types'].map(n=>`providers/${n}.ts`),...['useAccounts','useDraft','useWorkspace'].map(n=>`state/${n}.ts`),'ui/files.ts',...['Accounts','AppShell','Branches','ChangesPanel','CommandPalette','ConfirmDialog','Destination','DiffView','Editor','FileList','Header','HistoryDialog','Icon','More','Nav','RepositoryBrowser','ReviewDialog','Session','Steps','Timeline','Toasts','Viewer','Workspace'].map(n=>`ui/${n}.tsx`)];
+const files=['main.tsx','App.tsx',...['changes','commit','diff','draft','encode','explorer','hash','ignore','kind','path','plan','pool','rewind','validate'].map(n=>`core/${n}.ts`),...['blob','codeberg','github','gitlab','history','http','index','oauth','proposals','shared','trees','types'].map(n=>`providers/${n}.ts`),...['useAccounts','useDraft','useWorkspace'].map(n=>`state/${n}.ts`),'ui/files.ts',...['Accounts','AppShell','Branches','ChangesPanel','CommandPalette','ConfirmDialog','Destination','DiffView','Editor','FileList','Header','HistoryDialog','Icon','More','Nav','RepositoryBrowser','ReviewDialog','Rewind','Session','Steps','Timeline','Toasts','Viewer','Workspace'].map(n=>`ui/${n}.tsx`)];
 const source=files.map(f=>'src/'+f);
 const libraries={'react':React,'react-dom/client':client,'lucide-react':icons,'idb-keyval':idb,diff,ignore};
 const factories=Object.create(null),instance=Object.create(null);
