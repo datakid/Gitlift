@@ -12,9 +12,25 @@ export class ProviderError extends Error {
     public status: number,
     public provider: string,
     message: string,
+    public detail?: string,
+    public code?: string,
   ) {
     super(message);
   }
+}
+export const protectedDetail =
+  /protected branch|rule violation|through a pull request|required status check|not authorized to push/i;
+export function redacted(message: string, token: string) {
+  const clean = token ? message.split(token).join("[redacted]") : message;
+  return clean.slice(0, 200);
+}
+export function detailLine(error: unknown) {
+  return error instanceof ProviderError && error.detail
+    ? `\n${error.provider} said: ${error.detail}`
+    : "";
+}
+export function needsReview(error: unknown) {
+  return error instanceof ProviderError && error.code === "protected";
 }
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 function seconds(headers: Headers) {
@@ -58,6 +74,8 @@ function reason(response: Response, detail: string) {
     (headers.has("x-github-sso") || /saml|sso/i.test(detail))
   )
     return "Your organization requires single sign-on. Authorize your token through SSO and reconnect.";
+  if (protectedDetail.test(detail))
+    return "This branch only accepts reviewed changes. Send for review instead.";
   if (status === 403)
     return "Access denied. Check token permissions and branch protection.";
   if (/expectedHeadOid|expected.*(?:oid|head)|head.*changed|last_commit_id|file has changed since|fast.?forward/i.test(detail))
@@ -136,6 +154,8 @@ export function http(provider: "GitHub" | "GitLab" | "Codeberg", token: string) 
         response.status,
         provider,
         reason(response, detail),
+        redacted(detail, token),
+        protectedDetail.test(detail) ? "protected" : undefined,
       );
     }
   }

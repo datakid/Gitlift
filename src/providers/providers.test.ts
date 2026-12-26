@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { getProvider } from "./index";
-import { http } from "./http";
+import { http, detailLine, ProviderError } from "./http";
 import { empty } from "../core/draft";
 const repo = "team/demo",
   branch = "main";
@@ -202,6 +202,124 @@ it("fills an empty GitHub repository with one starter commit and one full commit
   expect(result.sha).toBe("done");
   expect(writes).toEqual(["PUT /repos/team/demo/contents/README.md", "POST /graphql"]);
 });
+it.each([
+  [422, "protected branch hook declined"],
+  [422, "is at 001 but expected 002"],
+  [422, "Required status check is expected"],
+  [403, "You're not authorized to push to this branch"],
+  [403, "Repository rule violation"],
+  [422, "Changes must be made through a pull request"],
+])(
+  "marks a protected rejection (%i %s) without losing the staged change",
+  async (status, message) => {
+    const staged = draft.items.map((item) => ({ ...item }));
+    const writes: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      writes.push(init.method + " " + new URL(url).pathname);
+      if (init.method === "GET") return json({ commit: { sha: "abc" } });
+      return json({ message }, status, status === 403 ? { "x-ratelimit-remaining": "5" } : undefined);
+    });
+    const error = await getProvider("GitHub", "")
+      .commit(repo, branch, changes, new Set())
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ProviderError);
+    const failure = error as ProviderError;
+    expect(failure.code).toBe("protected");
+    expect(failure.message).toBe("This branch only accepts reviewed changes. Send for review instead.");
+    // One attempt only, and every staged file is still in the draft.
+    expect(writes.filter((call) => call.startsWith("POST"))).toHaveLength(1);
+    expect(draft.items).toEqual(staged);
+    expect(draft.items.map((item) => item.path)).toEqual(["src/a", "src/b"]);
+  },
+);
+it("keeps the generic 403 message for ordinary access errors", async () => {
+  vi.stubGlobal("fetch", async () => json({ message: "Resource not accessible" }, 403, { "x-ratelimit-remaining": "5" }));
+  const error = await http("GitHub", "").request("POST", "/graphql", {}).catch((e: unknown) => e);
+  const failure = error as ProviderError;
+  expect(failure.code).toBeUndefined();
+  expect(failure.message).toContain("Access denied");
+});
+it("reads the branch gate in one request and treats a failed check as unknown", async () => {
+  const gate = (body: unknown, status = 200) => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      calls.push(init.method + " " + new URL(url).pathname);
+      const sent = JSON.parse(await (init.body as Blob).text());
+      expect(sent.query).toContain("refUpdateRule");
+      expect(sent.query).toContain("rules(first: 50)");
+      expect(sent.variables).toEqual({ owner: "team", name: "demo", ref: "refs/heads/main" });
+      return json(body, status);
+    });
+    return calls;
+  };
+  const api = getProvider("GitHub", "");
+  expect(gate({ data: { repository: { ref: { refUpdateRule: { viewerCanPush: true }, rules: { nodes: [{ type: "DELETION" }] } } } } }).length).toBe(1);
+  await expect(api.gate!(repo, branch)).resolves.toBe("open");
+  gate({ data: { repository: { ref: { refUpdateRule: { viewerCanPush: false }, rules: { nodes: [] } } } } });
+  await expect(api.gate!(repo, branch)).resolves.toBe("review");
+  gate({ data: { repository: { ref: { refUpdateRule: { viewerCanPush: true }, rules: { nodes: [{ type: "PULL_REQUEST" }] } } } } });
+  await expect(api.gate!(repo, branch)).resolves.toBe("review");
+  gate({ errors: [{ message: "Resource not accessible by integration" }] });
+  await expect(api.gate!(repo, branch)).resolves.toBe("unknown");
+});
+it("still pushes when the branch gate check failed", async () => {
+  const api = getProvider("GitHub", "");
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const body = init.body ? await (init.body as Blob).text() : "";
+    if (url.endsWith("/graphql") && body.includes("BranchGate"))
+      return json({ errors: [{ message: "Resource not accessible by integration" }] });
+    if (init.method === "GET") return json({ commit: { sha: "abc" } });
+    return json({ data: { createCommitOnBranch: { commit: { url: "ok", oid: "done" } } } });
+  });
+  await expect(api.gate!(repo, branch)).resolves.toBe("unknown");
+  const result = await api.commit(repo, branch, changes, new Set());
+  expect(result.sha).toBe("done");
+});
+it("sends for review as branch, one commit, pull request, never writing to main", async () => {
+  vi.stubGlobal("navigator", { platform: "Linux" });
+  const { reviewPitch, sendForReview } = await import("../state/useWorkspace");
+  const calls: string[] = [];
+  let pushedTo = "";
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const path = new URL(url).pathname;
+    calls.push(init.method + " " + path);
+    if (path.endsWith("/git/refs") && init.method === "POST") {
+      const body = JSON.parse(await (init.body as Blob).text());
+      expect(body).toEqual({ ref: "refs/heads/lift/update-docs-0312-1420", sha: "abc" });
+      return json({}, 201);
+    }
+    if (path.endsWith("/graphql")) {
+      pushedTo = JSON.parse(await (init.body as Blob).text()).variables.input.branch.branchName;
+      return json({ data: { createCommitOnBranch: { commit: { url: "ok", oid: "done" } } } });
+    }
+    if (path.endsWith("/pulls")) {
+      const body = JSON.parse(await (init.body as Blob).text());
+      expect(body).toMatchObject({ head: "lift/update-docs-0312-1420", base: "main", title: "Update docs" });
+      return json({ html_url: "https://github.com/team/demo/pull/1" });
+    }
+    return json({ commit: { sha: "abc" } });
+  });
+  const api = getProvider("GitHub", "");
+  const pitch = reviewPitch("Update docs\nMore detail", new Date(2026, 2, 12, 14, 20).getTime());
+  const url = await sendForReview(
+    {
+      createBranch: (source, from) => api.createBranch(repo, source, from),
+      commit: (source) => api.commit(repo, source, changes, new Set()),
+      openProposal: (p) => api.openProposal(repo, "main", p),
+    },
+    pitch,
+    "abc",
+  );
+  expect(url).toBe("https://github.com/team/demo/pull/1");
+  expect(pushedTo).toBe("lift/update-docs-0312-1420");
+  expect(calls).toEqual([
+    "POST /repos/team/demo/git/refs",
+    "GET /repos/team/demo/branches/lift%2Fupdate-docs-0312-1420",
+    "POST /graphql",
+    "POST /repos/team/demo/pulls",
+  ]);
+  expect(calls.some((call) => call.includes("main"))).toBe(false);
+});
 it("sends very large GitHub commits in chunks but moves the branch once", async () => {
   const writes: string[] = [];
   const sizes: number[] = [];
@@ -271,6 +389,80 @@ it("does not continue on a truncated single GitHub directory", async () => {
   await expect(getProvider("GitHub", "").tree(repo, "abc")).rejects.toThrow("directory");
 });
 
+it("sends only repositoryNameWithOwner and branchName to GitHub", async () => {
+  type Body = { variables: { input: { branch: Record<string, string> } } };
+  const sent: Body[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "GET") return json({ commit: { sha: "abc" } });
+    expect(url).toBe("https://api.github.com/graphql");
+    sent.push(JSON.parse(await (init.body as Blob).text()) as Body);
+    return json({ data: { createCommitOnBranch: { commit: { url: "ok", oid: "done" } } } });
+  });
+  const result = await getProvider("GitHub", "").commit(repo, branch, changes, new Set());
+  expect(result.sha).toBe("done");
+  expect(sent).toHaveLength(1);
+  expect(sent[0].variables.input.branch).toEqual({
+    repositoryNameWithOwner: repo,
+    branchName: branch,
+  });
+  expect(Object.keys(sent[0].variables.input.branch).sort()).toEqual([
+    "branchName",
+    "repositoryNameWithOwner",
+  ]);
+});
+it("uses the tree path and keeps the mode for a 100755 file", async () => {
+  type TreeBody = { tree: { path: string; mode: string; type: string; content?: string }[] };
+  const paths: string[] = [];
+  let treeBody: TreeBody | undefined;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "GET")
+      return json(
+        url.includes("/commits/")
+          ? { tree: { sha: "base" } }
+          : { commit: { sha: "abc" } },
+      );
+    const name = new URL(url).pathname.split("/git/")[1];
+    paths.push(init.method + " " + name);
+    if (name === "trees")
+      treeBody = JSON.parse(await (init.body as Blob).text()) as TreeBody;
+    return json({ sha: name, html_url: "ok" });
+  });
+  const upserts = [
+    {
+      path: "bin/run.sh",
+      base64: new Blob(["IyEvYmluL3No"]),
+      file: new Blob(["#!/bin/sh"]),
+      mode: "100755",
+    },
+  ];
+  await getProvider("GitHub", "").commit(
+    repo,
+    branch,
+    { ...changes, upserts },
+    new Set(),
+  );
+  expect(paths).not.toContain("POST graphql");
+  expect(treeBody?.tree).toMatchObject([
+    { path: "bin/run.sh", mode: "100755", type: "blob", content: "#!/bin/sh" },
+  ]);
+  expect(paths.slice(-2)).toEqual(["POST commits", "PATCH refs/heads/main"]);
+});
+it("keeps the friendly message first and a redacted provider detail after it", async () => {
+  const token = "ghp_" + "s".repeat(36);
+  vi.stubGlobal("fetch", async () =>
+    json({ message: "refName " + token + " " + "x".repeat(400) }, 422),
+  );
+  const error = await getProvider("GitHub", token).login().catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(ProviderError);
+  const failure = error as ProviderError;
+  expect(failure.message).toMatch(/rejected the change/);
+  expect(failure.detail).toContain("[redacted]");
+  expect(failure.detail).not.toContain(token);
+  expect(failure.detail!.length).toBeLessThanOrEqual(200);
+  expect(detailLine(failure)).toContain("GitHub said: ");
+  expect(detailLine(failure)).not.toContain(token);
+  expect(detailLine(new Error("plain"))).toBe("");
+});
 it("sends one GitHub mutation for a reviewed mixed commit", async () => {
   const writes: unknown[] = [];
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {

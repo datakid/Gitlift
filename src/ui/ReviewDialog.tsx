@@ -1,10 +1,10 @@
 import {lazy,Suspense,useState} from 'react';
 import {DiffView} from './DiffView';
 import {More} from './More';
-import type {WorkspaceState} from '../state/useWorkspace';
+import { reviewPitch, type WorkspaceState } from '../state/useWorkspace';
 const Editor=lazy(()=>import('./Editor'));
 export function ReviewDialog({state}:{state:WorkspaceState}){
-  const {modal,review,d,destinations,busy,push,warning,checked,prepare}=state;
+  const {modal,review,d,destinations,busy,push,warning,checked,prepare,gate}=state;
   const [merge,edit]=useState<{snapshot:typeof review;key:string;original:Blob}>();
   const [proposal,set]=useState<{snapshot:typeof review;source:string;title:string;description:string}>();
   const pitch=proposal&&proposal.snapshot===review?proposal:undefined;
@@ -28,9 +28,14 @@ export function ReviewDialog({state}:{state:WorkspaceState}){
       </div>)}
       {review[k].changes.length>limit&&<More left={review[k].changes.length-limit} next={()=>extend(limit+100)}/>}
     </div>)}
-    {!d.mirror&&review[0].sha&&changed&&<><button disabled={!!busy} className="outlineBtn" onClick={()=>set(pitch?undefined:{snapshot:review,source:'',title:d.message.split('\n')[0],description:d.message})}>{pitch?'Cancel proposal':`Propose changes to ${d.branch}`}</button>
+    {!d.mirror&&review[0].sha&&changed&&<>{!(gate==='review'&&!pitch)&&<button disabled={!!busy} className="outlineBtn" onClick={()=>set(pitch?undefined:{snapshot:review,...reviewPitch(d.message)})}>{pitch?'Cancel proposal':`Propose changes to ${d.branch}`}</button>}
       {pitch&&<><label>New branch<input disabled={!!busy} value={pitch.source} onChange={e=>set({...pitch,source:e.target.value})}/></label><label>Proposal title<input disabled={!!busy} value={pitch.title} onChange={e=>set({...pitch,title:e.target.value})}/></label><label>Description<textarea disabled={!!busy} value={pitch.description} onChange={e=>set({...pitch,description:e.target.value})}/></label><p>Create {pitch.source||'a new branch'}, commit there and open a request into {d.branch}. The target stays unchanged until merge.</p></>}
     </>}
-    {conflicts&&accepted!==review?<button className="outlineBtn" onClick={()=>accept(review)}>Apply my changes over the latest versions</button>:<button className="primary" disabled={!!busy||!changed||merge?.snapshot===review} onClick={()=>push(pitch)}>{pitch?'Create branch, push & propose':changed?'Confirm push':'Nothing to push'}</button>}
+    {conflicts&&accepted!==review?<button className="outlineBtn" onClick={()=>accept(review)}>Apply my changes over the latest versions</button>
+      :gate==='review'&&!pitch&&changed?<>
+        <button className="primary" disabled={!!busy||merge?.snapshot===review} onClick={()=>set({snapshot:review,...reviewPitch(d.message)})}>Send for review</button>
+        <small>pull request into {d.branch}</small>
+        <button className="outlineBtn" disabled={!!busy||merge?.snapshot===review} onClick={()=>push()}>Push to {d.branch} anyway</button>
+      </>:<button className="primary" disabled={!!busy||!changed||merge?.snapshot===review} onClick={()=>push(pitch)}>{pitch?'Create branch, push & propose':changed?'Confirm push':'Nothing to push'}</button>}
   </>;
 }

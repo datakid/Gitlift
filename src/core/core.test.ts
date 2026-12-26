@@ -102,7 +102,7 @@ it("builds a single guarded GraphQL mutation for additions and deletions", async
   expect(input).toEqual({
     branch: {
       repositoryNameWithOwner: "owner/project",
-      refName: "refs/heads/main",
+      branchName: "main",
     },
     expectedHeadOid: "head",
     message: { headline: "Title", body: "More" },
@@ -114,6 +114,17 @@ it("builds a single guarded GraphQL mutation for additions and deletions", async
       deletions: [{ path: "old" }],
     },
   });
+});
+it("sends only GitHub's branch name input, never a ref", () => {
+  const input = githubPayload("owner/project", "main", changes).variables.input;
+  expect(input.branch).toEqual({
+    repositoryNameWithOwner: "owner/project",
+    branchName: "main",
+  });
+  expect(Object.keys(input.branch).sort()).toEqual([
+    "branchName",
+    "repositoryNameWithOwner",
+  ]);
 });
 it("builds one GitLab action list with individual guards", () => {
   const revisions = new Map([

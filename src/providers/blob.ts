@@ -1,5 +1,6 @@
 import {hash} from '../core/hash';
 import {get,update} from 'idb-keyval';
+import {resetTreeCache} from './trees';
 import {text} from '../core/diff';
 const memory=new Map<string,Blob>();
 const store='gitlift-text-cache';
@@ -38,4 +39,4 @@ async function retrieve(key:string,sha:string,load:Load){
   } catch {}
   return file;
 }
-export function resetCache(){memory.clear();return update<Cache>(store,()=>[]);}
+export function resetCache(){memory.clear();resetTreeCache();return update<Cache>(store,()=>[]).catch(()=>undefined);}
