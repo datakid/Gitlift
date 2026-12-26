@@ -55,19 +55,6 @@ export function Branches({state:s}:Props){
       setDiff({name:row.name,rows:await api.compare(repo,from,to)});
     });
   }
-  function branchFrom(row:BranchInfo){
-    run('Checking branch',async()=>{
-      const sha=row.sha||await api.head(repo,row.name);
-      if(!sha)throw Error('Make a first commit before branching.');
-      prompt(row.name);
-      function prompt(from:string){type(from);}
-      const next=window.prompt('New branch from '+row.name,'updates/'+row.name.split('/').pop());
-      if(!next)return;
-      confirmAction('Create branch',`Create and switch to ${repo} / ${next} at ${row.name} (${sha.slice(0,8)})? No files change.`,()=>run('Creating branch',async()=>{
-        await api.createBranch(repo,next,sha);s.patch({branch:next});notify('Switched to '+next);
-      }));
-    });
-  }
   const shown=useMemo(()=>{
     const q=filter.trim().toLowerCase();
     return (list||[]).filter(b=>b.name.toLowerCase().includes(q));
@@ -96,7 +83,7 @@ export function Branches({state:s}:Props){
     {!list?<p>Loading branches…</p>:!shown.length?<p>No branches match.</p>:shown.map(row=>{
       const request=(rows||[]).find(p=>p.source===row.name)||row.request&&{id:row.request.number,title:row.request.title,url:row.request.url,source:row.name,target:branch,state:'Open',sha:''};
       return <article key={row.name}>
-        <strong>{row.name}{row.name===branch&&' · current'}{row.canPush===false&&<Lock aria-label="Cannot push here" title="Cannot push to this branch"/>}</strong>
+        <strong>{row.name}{row.name===branch&&' · current'}{row.canPush===false&&<Lock aria-label="Cannot push here"/>}</strong>
         {row.title&&<p>{row.title}</p>}
         {row.date&&<small>{row.author?row.author+' · ':''}{new Date(row.date).toLocaleString()}</small>}
         {request&&<a href={/^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\//.test(request.url)?request.url:undefined} target="_blank" rel="noreferrer">#{request.id} {request.title} ↗</a>}

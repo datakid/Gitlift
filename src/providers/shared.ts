@@ -60,7 +60,6 @@ function checked(rows: Entry[]) {
   }
   return entries;
 }
-// Reviews a draft against a full recursive tree. Same safety checks as the walk.
 export function reviewFromTree(d: Draft, rows: Entry[], sha: string) {
   const entries = checked(rows);
   const existing = new Set<string>();
@@ -83,8 +82,7 @@ export function reviewFromTree(d: Draft, rows: Entry[], sha: string) {
   }
   return { sha, existing, blobs, modes };
 }
-// Compares two full recursive trees. Same result and limits as the walk.
-export function compareTrees(before: Entry[], after: Entry[], from: string, to: string) {
+export function compareTrees(before: Entry[], after: Entry[]) {
   const a = checked(before);
   const b = checked(after);
   const isTree = (entry?: Entry) => entry?.mode === "040000";
@@ -163,7 +161,6 @@ export async function reviewAt(
   }
   return { sha, existing, blobs, modes };
 }
-// Walks changed folders level by level, eight at a time.
 export async function compareWalk(
   api: GitProvider,
   repo: string,

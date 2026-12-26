@@ -17,7 +17,6 @@ const file = (path: string, content: string): Item => ({
   file: new Blob([content]),
 });
 
-// 134 files spread over 40 folders: folder i%40.
 const folder = (i: number) =>
   "ci-lift/f" + String(i % 40).padStart(2, "0");
 const base = Array.from({ length: 134 }, (_, i) =>
@@ -91,14 +90,12 @@ it("lifts 194 changes as one commit, then 401 new files, verified by blob SHA", 
     if (!main) throw Error("main has no head to create the temporary branch from.");
     await api.createBranch(repo, branch, main);
 
-    // 1. 134 small files under ci-lift/, spread over 40 folders.
     const first = await lift(base, "ci-lift: add 134 small files");
     await oneCommitOn(first.sha, main);
     let tree = await treeOf(first.sha);
     for (const item of base)
       expect(tree.get(item.path)?.sha).toBe(await hash(item.file));
 
-    // 2. 194 changes at once: 120 edits, 60 new files, 14 deletions.
     expect(edits.length + added.length + removed.length).toBe(194);
     const second = await lift(
       [...edits, ...added, ...removed],
@@ -110,7 +107,6 @@ it("lifts 194 changes as one commit, then 401 new files, verified by blob SHA", 
       expect(tree.get(item.path)?.sha).toBe(await hash(item.file));
     for (const item of removed) expect(tree.has(item.path)).toBe(false);
 
-    // 3. 401 new files at once, covering the tree write path.
     const third = await lift(batch, "ci-lift: 401 new files at once");
     await oneCommitOn(third.sha, second.sha);
     tree = await treeOf(third.sha);

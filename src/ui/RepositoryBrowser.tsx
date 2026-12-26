@@ -55,8 +55,8 @@ function Explorer({state:s}:Props){
   const api=service(provider);
   const tree=useRef(new Map<string,Entry[]>());
   const now=useRef<Entry[]>([]);
-  const then=useRef<Entry[]>();
-  const loader=useRef<ReturnType<typeof rewindLoader>>();
+  const then=useRef<Entry[]|undefined>(undefined);
+  const loader=useRef<ReturnType<typeof rewindLoader>|undefined>(undefined);
   const [back,setBack]=useState<{commits:Revision[];index:number}>();
   const frozen=!!back&&back.index>0;
   const [dirs,setDirs]=useState<Map<string,Entry[]>>();

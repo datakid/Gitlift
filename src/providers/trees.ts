@@ -1,6 +1,5 @@
 import type { BranchInfo, Entry, Revision } from "./types";
 
-// Memory only. Nothing here is written to storage, and resetCache() clears it.
 const trees = new Map<string, Entry[] | null>();
 const treeJobs = new Map<string, Promise<Entry[] | null>>();
 const histories = new Map<string, Revision[]>();
@@ -59,7 +58,6 @@ export function rememberHistory(
   );
 }
 
-// Quietly loads the first page right after Files opens, never twice.
 export async function warmHistory(
   provider: string,
   repo: string,
@@ -69,9 +67,7 @@ export async function warmHistory(
   if (historyOf(provider, repo, branch)) return;
   try {
     rememberHistory(provider, repo, branch, await load());
-  } catch {
-    /* the History page reports its own error */
-  }
+  } catch {}
 }
 
 export function branchMemory(provider: string, repo: string) {

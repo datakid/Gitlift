@@ -59,7 +59,7 @@ export function reviewPitch(message: string, at = Date.now()): Pitch {
 export async function sendForReview(
   steps: {
     createBranch: (source: string, from: string) => Promise<void>;
-    commit: (source: string) => Promise<void>;
+    commit: (source: string) => Promise<unknown>;
     openProposal: (pitch: Pitch) => Promise<string>;
   },
   pitch: Pitch,

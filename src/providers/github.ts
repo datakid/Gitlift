@@ -115,7 +115,7 @@ export function github(token: string): GitProvider {
         } | null;
       }>("POST", "/graphql", {
         query:
-          "query BranchGate($owner:String!,$name:String!,$ref:String!){repository(owner:$owner,name:$name){ref(qualifiedName:$ref){refUpdateRule{viewerCanPush} rules(first:50){nodes{type}}}}}",
+          "query BranchGate($owner:String!,$name:String!,$ref:String!){repository(owner:$owner,name:$name){ref(qualifiedName:$ref){refUpdateRule{viewerCanPush} rules(first: 50){nodes{type}}}}}",
         variables: { owner, name, ref: "refs/heads/" + branch },
       });
       const ref = result.data?.repository?.ref;
@@ -193,7 +193,6 @@ export function github(token: string): GitProvider {
         after: refs.pageInfo?.hasNextPage ? refs.pageInfo.endCursor || undefined : undefined,
       };
     } catch {
-      // Pull request permission is optional: fall back to the plain branch names.
       const names = await branches(repo);
       return { branches: names.map((name) => ({ name })) };
     }

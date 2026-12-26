@@ -204,7 +204,6 @@ it("fills an empty GitHub repository with one starter commit and one full commit
 });
 it.each([
   [422, "protected branch hook declined"],
-  [422, "is at 001 but expected 002"],
   [422, "Required status check is expected"],
   [403, "You're not authorized to push to this branch"],
   [403, "Repository rule violation"],
@@ -226,12 +225,18 @@ it.each([
     const failure = error as ProviderError;
     expect(failure.code).toBe("protected");
     expect(failure.message).toBe("This branch only accepts reviewed changes. Send for review instead.");
-    // One attempt only, and every staged file is still in the draft.
     expect(writes.filter((call) => call.startsWith("POST"))).toHaveLength(1);
     expect(draft.items).toEqual(staged);
     expect(draft.items.map((item) => item.path)).toEqual(["src/a", "src/b"]);
   },
 );
+it("reports a stale head as a moved branch, not a protected one", async () => {
+  vi.stubGlobal("fetch", async () => json({ message: "is at 001 but expected 002" }, 422));
+  const error = await http("GitHub", "").request("POST", "/graphql", {}).catch((e: unknown) => e);
+  const failure = error as ProviderError;
+  expect(failure.code).toBeUndefined();
+  expect(failure.detail).toBe("is at 001 but expected 002");
+});
 it("keeps the generic 403 message for ordinary access errors", async () => {
   vi.stubGlobal("fetch", async () => json({ message: "Resource not accessible" }, 403, { "x-ratelimit-remaining": "5" }));
   const error = await http("GitHub", "").request("POST", "/graphql", {}).catch((e: unknown) => e);
@@ -253,8 +258,9 @@ it("reads the branch gate in one request and treats a failed check as unknown", 
     return calls;
   };
   const api = getProvider("GitHub", "");
-  expect(gate({ data: { repository: { ref: { refUpdateRule: { viewerCanPush: true }, rules: { nodes: [{ type: "DELETION" }] } } } } }).length).toBe(1);
+  const calls = gate({ data: { repository: { ref: { refUpdateRule: { viewerCanPush: true }, rules: { nodes: [{ type: "DELETION" }] } } } } });
   await expect(api.gate!(repo, branch)).resolves.toBe("open");
+  expect(calls).toEqual(["POST /graphql"]);
   gate({ data: { repository: { ref: { refUpdateRule: { viewerCanPush: false }, rules: { nodes: [] } } } } });
   await expect(api.gate!(repo, branch)).resolves.toBe("review");
   gate({ data: { repository: { ref: { refUpdateRule: { viewerCanPush: true }, rules: { nodes: [{ type: "PULL_REQUEST" }] } } } } });

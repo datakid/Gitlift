@@ -14,9 +14,8 @@ export function history(host:'GitHub'|'GitLab'|'Codeberg',token:string,base:(r:s
     async compare(repo,from,to){
       const service=api();
       if(host==='GitHub'&&from&&to){
-        // GitHub's all() is backed by the shared full tree cache.
         const [left,right]=await Promise.all([service.all(repo,from),service.all(repo,to)]);
-        if(left&&right) return compareTrees(left,right,from,to);
+        if(left&&right) return compareTrees(left,right);
       }
       return compareWalk(service,repo,from,to);
     }

@@ -16,7 +16,6 @@ function inScope(path: string, scope: Scope) {
   return path === scope.path || path.startsWith(scope.path + "/");
 }
 
-// Pure: files from `then` to restore and paths added since that must go, for one scope.
 export function bringBack(
   now: TreeEntry[],
   then: TreeEntry[],
@@ -69,8 +68,6 @@ export function bringBack(
   return { restore, remove, skipped };
 }
 
-// Debounces slider movement: the folder loads once movement stops, and
-// late answers for commits the user already left are ignored.
 export function rewindLoader(
   load: (sha: string) => Promise<TreeEntry[] | null>,
   wait = 150,
