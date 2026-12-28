@@ -10,7 +10,7 @@
 2. Open a file to edit it. Rename, move, delete, download, replace or create files. Uploads and dropped files go into the open folder.
 3. Open **Changes**, compare each file, write a message and choose **Review & push**. Pick **Both** (GitHub + GitLab) or **All 3** there to send to several hosts. **Commit now** in the editor sends a single file.
 
-**Multiple destinations are independent.** GitLift checks branch heads, then writes in order: GitHub → GitLab → Codeberg. If a write fails, earlier commits stay in place. The failed and unattempted destinations remain staged. Check remote history before retrying, especially after a timeout. This copies staged changes, not repository history.
+**Multiple destinations are independent.**  GitLift checks branch heads, then writes in order: GitHub → GitLab → Codeberg. If a write fails, earlier commits stay in place. The failed and unattempted destinations remain staged. Check remote history before retrying, especially after a timeout. This copies staged changes, not repository history.
 
 **Files** shows the first destination. Select one initialized repository for branches, proposals, commit history, restore, and revert. Press `Ctrl/⌘ K` for commands or `?` for help.
 
