@@ -1,9 +1,10 @@
-import type { BranchInfo, Entry, Revision } from "./types";
+import type { BranchInfo, Entry, Repo, Revision } from "./types";
 
 const trees = new Map<string, Entry[] | null>();
 const treeJobs = new Map<string, Promise<Entry[] | null>>();
 const histories = new Map<string, Revision[]>();
 const branchLists = new Map<string, BranchInfo[]>();
+const repoLists = new Map<string, Repo[]>();
 const TREE_LIMIT = 12;
 const LIST_LIMIT = 12;
 let generation = 0;
@@ -103,10 +104,20 @@ export function rememberBranches(provider: string, repo: string, rows: BranchInf
   );
 }
 
+export const repoMemory = (provider: string) => repoLists.get(provider);
+
+export async function loadRepos(provider: string, load: () => Promise<Repo[]>) {
+  const gen = generation;
+  const rows = await load();
+  if (gen === generation) repoLists.set(provider, rows);
+  return rows;
+}
+
 export function resetTreeCache() {
   generation++;
   trees.clear();
   treeJobs.clear();
   histories.clear();
   branchLists.clear();
+  repoLists.clear();
 }

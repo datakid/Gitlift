@@ -19,6 +19,11 @@ window.fetch=async(url,init)=>{
   if(!String(url).startsWith('https://api.github.com'))return native(url,init);
   if(url.includes('/branches/'))return reply({commit:{sha:sha(999)}});
   if(url.includes('recursive'))return reply({tree:full,truncated:false});
+  if(url.includes('/git/trees/')){
+    const at=dirs.findIndex((_,i)=>url.endsWith(sha(100+i)));
+    const start=at<0?'':dirs[at]+'/';
+    return reply({tree:full.filter(e=>e.path.startsWith(start)&&!e.path.slice(start.length).includes('/')).map(e=>({...e,path:e.path.slice(start.length)})),truncated:false});
+  }
   if(url.endsWith('/git/blobs/'+real))return reply({content:btoa(source),size:bytes.length,encoding:'base64'});
   return reply([]);
 };
@@ -58,6 +63,20 @@ console.log('redone: '+steps());
 await click('[title="Changes"]');
 await click('.changes article:nth-child(2) summary');await wait(500);
 console.log('changes: '+find('.changes')?.innerText.replace(/\s+/g,' '));
+await click('[title="Files"]');
+const clip=new DataTransfer();clip.items.add(new File(['x'],'image.png',{type:'image/png'}));
+document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:clip,bubbles:true,cancelable:true}));await wait(500);
+console.log('pasted: '+rows());
+await click('[aria-label="Find anything"]');
+await fill('dialog[open] .search input','package');
+console.log('found: '+[...document.querySelectorAll('dialog[open] .options button')].map(e=>e.innerText.replace(/\s+/g,' ')).join(' ; '));
+await click('dialog[open] .options button');await wait(400);
+console.log('opened: '+find('.viewer .title')?.innerText.replace(/\s+/g,' '));
+await click('[title="Changes"]');
+await click('.push');await wait(900);
+console.log('message: '+find('#message')?.value);
+console.log('review: '+find('dialog[open]')?.innerText.replace(/\s+/g,' ').slice(0,300));
+await click('dialog[open] [aria-label="Close"]');
 await click('[title="Files"]');
 console.log('overflow: '+(document.documentElement.scrollWidth-innerWidth));
 document.body.dataset.done='1';

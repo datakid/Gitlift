@@ -14,7 +14,7 @@ export function ReviewDialog({state}:{state:WorkspaceState}){
   if(!review) return warning&&!busy?<button className="outlineBtn" onClick={()=>{checked.current.set(warning.file,warning.path);prepare();}}>I checked {warning.path} for secrets — include it anyway this session</button>:null;
   const conflicts=review.some(r=>r.rows.some(row=>row.conflict));
   const changed=review.some(r=>r.changes.length);
-  return <><strong>{d.message}</strong>
+  return <><label>What changed<textarea rows={2} style={{minHeight:60}} disabled={!!busy} value={d.message} onChange={e=>state.patch({message:e.target.value})}/></label>
     {d.mirror&&<p>Push order: {destinations.map(t=>t.provider).join(' → ')}. A completed commit stays in history.</p>}
     {destinations.map((t,k)=><div key={t.provider+review[k].sha}>
       <strong>{t.provider} · {t.repo} / {t.branch} · {review[k].sha?.slice(0,8)||'First commit'}</strong>

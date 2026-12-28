@@ -97,7 +97,7 @@ function Explorer({state:s}:Props){
   const guard=(action:()=>void)=>dirty?confirmAction('Discard edits','You have edits that are not saved. Leave this file without them?',action):action();
 
   useEffect(()=>{
-    explorer.current={dirty,frozen:frozen&&page==='Files',folder:page==='Files'?dir:'',home:()=>{close();reset();enter('');},close,base:path=>lookup(path)?.sha};
+    explorer.current={dirty,frozen:frozen&&page==='Files',folder:page==='Files'?dir:'',home:()=>{close();reset();enter('');},close,base:path=>lookup(path)?.sha,find};
   });
   useEffect(()=>()=>{explorer.current=idle();loader.current?.cancel();},[explorer]);
   useEffect(()=>{
@@ -134,6 +134,19 @@ function Explorer({state:s}:Props){
     return ()=>window.removeEventListener('beforeunload',leave);
   },[dirty]);
 
+  function find(text:string){
+    const wanted=text.trim().toLowerCase();
+    const rank=(row:Row)=>{const at=row.name.toLowerCase().indexOf(wanted);return at<0?2:at?1:0;};
+    return search(tree.current,frozen?[]:items,text)
+      .filter(row=>!row.locked&&row.status!=='Deleted')
+      .sort((a,b)=>rank(a)-rank(b)||a.path.length-b.path.length)
+      .slice(0,8)
+      .map(row=>({path:row.path,folder:row.folder,go:()=>{
+        close();
+        if(!row.folder){enter(parentOf(row.path));reset();}
+        open(row);
+      }}));
+  }
   async function read(entry:Entry){
     const hit=tree.current.get(entry.path);
     if(hit)return hit;
@@ -453,7 +466,7 @@ function Explorer({state:s}:Props){
       <input ref={project} type="file" multiple hidden {...{webkitdirectory:''}} onChange={e=>{const files=Array.from(e.target.files||[]);e.target.value='';swap(files);}}/>
       {error?<div className="blank"><h3>Could not open this repository</h3><p>{error}</p><button className="outlineBtn" onClick={()=>refresh(n=>n+1)}><RefreshCw/>Try again</button></div>
       :!dirs?<div className="loading" role="status" aria-label="Opening repository">{[62,40,74,51,33].map(width=><i key={width} style={{width:width+'%'}}/>)}</div>
-      :!rows.length?<div className="blank"><Glyph path="" folder big/><h3>{seek.trim()?'No files match':dir?'This folder is empty':'This repository is empty'}</h3><p>{seek.trim()?'Try part of a file or folder name.':'Drop files here, or use New and Upload above.'}</p></div>
+      :!rows.length?<div className="blank"><Glyph path="" folder big/><h3>{seek.trim()?'No files match':dir?'This folder is empty':'This repository is empty'}</h3><p>{seek.trim()?'Try part of a file or folder name.':'Drop or paste files here, or use New and Upload above.'}</p></div>
       :<FileList key={dir+view} readOnly={frozen} bring={row=>bring({kind:row.folder?'folder':'file',path:row.path})} rows={rows} view={view} flat={!!seek.trim()} focus={walked.current} up={()=>{if(dir)visit(parentOf(dir));}} peek={peek} hold={list=>{held.current=list;}} into={into} selection={selection} sort={sort} choose={choose} order={order} open={open} rename={rename} remove={remove}
         undo={row=>stage(items.filter(i=>i!==row.item),`Undid changes to ${row.name}`)}
         fetch={row=>void run('Downloading '+row.name,async()=>saveFile(await load(row.path),row.name))}/>}

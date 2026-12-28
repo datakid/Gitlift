@@ -1,3 +1,4 @@
+import { useEffect, useEffectEvent } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import type { Item } from "../core/draft";
 import { dropped } from "./files";
@@ -33,6 +34,24 @@ export function AppShell({ state }: { state: WorkspaceState }) {
       return { ...i, path, base: base(path) };
     });
   };
+  const paste = useEffectEvent((e: ClipboardEvent) => {
+    const files = Array.from(e.clipboardData?.files || []);
+    if (!files.length || modal || busy || !ready) return;
+    if ((e.target as Element).closest?.("input,textarea,[contenteditable=true]")) return;
+    e.preventDefault();
+    if (!state.canLeaveEditor()) return;
+    const stamp = new Date().toISOString().slice(0, 19).replace("T", "-").replace(/:/g, "");
+    const items = files.map((file, i) => ({
+      path: file.name === "image.png" ? `screenshot-${stamp}${i ? "-" + (i + 1) : ""}.png` : file.name,
+      file,
+    }));
+    run("Checking files", () => add(place(items)));
+  });
+  useEffect(() => {
+    const handle = (e: ClipboardEvent) => paste(e);
+    window.addEventListener("paste", handle);
+    return () => window.removeEventListener("paste", handle);
+  }, []);
 
   return (
     <>

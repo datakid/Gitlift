@@ -12,7 +12,7 @@ export function Header({state:s}:{state:WorkspaceState}){
       {d.repo&&<button title={d.branch||'Choose a branch'} onClick={()=>s.branch()}><GitBranch/><span>{d.branch||'Choose a branch'}</span><ChevronDown/></button>}
     </div>}
     <div className="headEnd">
-      <button className="commands" title="Commands" aria-label="Commands" onClick={()=>open('Commands')}><Search/><span>Commands</span><kbd>{mod} K</kbd></button>
+      <button className="commands" title="Find anything" aria-label="Find anything" onClick={()=>open('Find anything')}><Search/><span>Find anything</span><kbd>{mod} K</kbd></button>
       <div className="popup">
         <button aria-label="Theme" title={'Theme: '+theme} onClick={menuButton('theme')}><Theme/></button>
         {menu==='theme'&&<aside>{themes.map((name,i)=>{

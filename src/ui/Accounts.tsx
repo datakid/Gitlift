@@ -2,7 +2,22 @@ import { ArrowUpRight, LockKeyhole, Unplug } from "lucide-react";
 import {clients,authorize} from '../providers/oauth';
 import { Mark } from "./Icon";
 import { getProvider } from "../providers";
+import { loadRepos } from "../providers/trees";
 import type { WorkspaceState } from "../state/useWorkspace";
+const guides: Record<string, { url: string; steps: string[] }> = {
+  GitHub: {
+    url: "https://github.com/settings/personal-access-tokens/new?name=GitLift&description=Edit+files+with+GitLift&expires_in=30&contents=write&pull_requests=write",
+    steps: ["Open GitHub. The name and permissions are already filled in.", "Under Repository access, choose the repositories you want to edit.", "Generate the token, copy it and paste it below."],
+  },
+  GitLab: {
+    url: "https://gitlab.com/-/user_settings/personal_access_tokens?name=GitLift&scopes=api",
+    steps: ["Open GitLab. The name and the api scope are already filled in.", "Choose a short expiry date.", "Create the token, copy it and paste it below."],
+  },
+  Codeberg: {
+    url: "https://codeberg.org/user/settings/applications",
+    steps: ["Open Codeberg and name the token GitLift.", "Allow read:user and write:repository. Add write:issue for proposals.", "Generate the token, copy it and paste it below."],
+  },
+};
 export function Accounts({ state }: { state: WorkspaceState }) {
   const {
     modal,
@@ -55,7 +70,7 @@ export function Accounts({ state }: { state: WorkspaceState }) {
                 patch({ provider, repo: "", branch: "" });
               if (follow) {
                 open("Select repository");
-                setRepos(await api.repos());
+                setRepos(await loadRepos(provider, () => api.repos()));
               } else open();
               notify("Connected as " + user);
             });
@@ -83,23 +98,11 @@ export function Accounts({ state }: { state: WorkspaceState }) {
             <input type="checkbox" checked={state.remember} onChange={e=>state.retain(e.target.checked)} aria-label="Remember until tab closes" style={{width:16,height:16}}/> Remember until I close this tab (session storage)
           </p>
           {clients[provider]&&<><p>{provider==='GitLab'?'GitLab sign-in requests broad API access to write changes and manage proposals.':'GitHub Apps let you select repositories. A same-origin exchange service handles the sign-in code and token.'} Save your draft first. Accounts not remembered will disconnect.</p><button type="button" className="primary" disabled={!!busy||state.saved!=='Saved locally'} onClick={()=>run('Opening sign-in',()=>authorize(provider,state.remember))}>Sign in with {provider}</button><strong>Advanced · Personal token</strong></>}
-          <p>
-            Create a personal access token on {provider} with{" "}
-            {provider === "GitHub"
-              ? 'Contents: Read and write for chosen repositories. Add Pull requests: Read and write for proposals.'
-              :provider==='Codeberg'?'read:user and write:repository. Add write:issue for proposals.'
-              : "the api scope. Use a short expiry."}
-          </p>
-          <a
-            href={
-              provider === "GitHub"
-                ? "https://github.com/settings/personal-access-tokens/new"
-                :provider==='Codeberg'?'https://codeberg.org/user/settings/applications': "https://gitlab.com/-/user_settings/personal_access_tokens"
-            }
-            target="_blank"
-            rel="noreferrer"
-          >
-            Create token <ArrowUpRight />
+          <ol className="guide">
+            {guides[provider].steps.map((step) => <li key={step}>{step}</li>)}
+          </ol>
+          <a className="outlineBtn" href={guides[provider].url} target="_blank" rel="noreferrer">
+            Create a token on {provider} <ArrowUpRight />
           </a>
           <label>
             Access token

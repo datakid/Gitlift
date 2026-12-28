@@ -98,7 +98,9 @@ export function Session({ state }: { state: WorkspaceState }) {
           <p>
             Edits, renames and deletions can be committed right away. Or add
             them to Changes with your uploads and send everything as one commit.
-            Uploads land in the folder you are looking at.
+            Uploads land in the folder you are looking at. You can also paste a
+            screenshot or a copied file. If you leave the commit message empty,
+            GitLift writes one you can edit before sending.
           </p>
           <strong>What leaves this browser</strong>
           <p>

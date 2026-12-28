@@ -1,7 +1,23 @@
 import type {Item} from './draft';
-import type {Status} from './explorer';
+import {nameOf,parentOf,type Status} from './explorer';
 
 export const statusOf=(item:Item):Status=>item.remove?'Deleted':item.from?'Moved':item.base?'Edited':'New';
+
+const verbs:Record<Status,string>={New:'Add',Edited:'Update',Moved:'Move',Deleted:'Delete'};
+export function describe(items:Item[]){
+  if(!items.length)return '';
+  const kinds=new Set(items.map(statusOf));
+  const verb=kinds.size===1?verbs[statusOf(items[0])]:'Update';
+  if(items.length===1){
+    const [{path,from}]=items;
+    if(!from)return `${verb} ${nameOf(path)}`;
+    return parentOf(from)===parentOf(path)?`Rename ${nameOf(from)} to ${nameOf(path)}`:`Move ${nameOf(path)} to ${parentOf(path)||'the top level'}`;
+  }
+  if(items.length===2&&kinds.size===1)return `${verb} ${nameOf(items[0].path)} and ${nameOf(items[1].path)}`;
+  let folder=parentOf(items[0].path);
+  while(folder&&!items.every(item=>item.path.startsWith(folder+'/')))folder=parentOf(folder);
+  return `${verb} ${items.length} files${folder?' in '+folder:''}`;
+}
 
 export function put(items:Item[],incoming:Item[]):Item[]{
   const map=new Map(items.map(item=>[item.path,item]));

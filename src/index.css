@@ -278,6 +278,9 @@ dialog::backdrop{background:#0b171180;animation:fade .16s}
 .dialogBody a{color:var(--link);justify-content:flex-start;white-space:normal}
 .dialogBody .search{margin:0}
 .dialogBody span svg{display:inline;vertical-align:-3px;margin-right:4px}
+.guide{display:grid;gap:7px;padding-left:20px;list-style:decimal;color:var(--text);line-height:1.5}
+.guide li::marker{color:var(--link);font-weight:640}
+.dialogBody a.outlineBtn{justify-content:center}
 .options{overflow:auto;max-height:46vh}
 .options button{width:100%;justify-content:flex-start;text-align:left;white-space:normal}
 .options .selected{background:var(--hover)}

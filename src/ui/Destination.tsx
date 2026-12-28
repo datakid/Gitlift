@@ -6,6 +6,7 @@ import {
   BookMarked,
   WandSparkles,
 } from "lucide-react";
+import { describe } from "../core/changes";
 import { Mark } from "./Icon";
 import type { WorkspaceState } from "../state/useWorkspace";
 export function Destination({ state }: { state: WorkspaceState }) {
@@ -94,14 +95,7 @@ export function Destination({ state }: { state: WorkspaceState }) {
               {!!d.items.length && !d.message && (
                 <button
                   className="suggest"
-                  onClick={() =>
-                    patch({
-                      message:
-                        d.items.length === 1
-                          ? `Update ${d.items[0].path}`
-                          : `Update ${d.items.length} files`,
-                    })
-                  }
+                  onClick={() => patch({ message: describe(d.items) })}
                 >
                   <WandSparkles />
                   Suggest
@@ -113,7 +107,7 @@ export function Destination({ state }: { state: WorkspaceState }) {
               ref={message}
               value={d.message}
               onChange={(e) => patch({ message: e.target.value })}
-              placeholder="Describe your changes…"
+              placeholder={d.items.length ? `Leave empty to use “${describe(d.items)}”` : "Describe your changes…"}
             />
           </div>
           <button className="primary push" onClick={prepare}>

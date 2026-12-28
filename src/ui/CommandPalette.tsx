@@ -19,26 +19,51 @@ export function CommandPalette({ state }: { state: WorkspaceState }) {
     branches,
     current,
   } = state;
+  const foundRepos = repos.filter((r) => match(r.name));
+  const foundBranches = branches.filter(match);
+  const useRepo = (r: (typeof repos)[number]) => {
+    changeTarget(provider, r.name, r.branch);
+    open();
+  };
+  const useBranch = (name: string) => {
+    changeTarget(provider, current.repo, name);
+    open();
+  };
+  const choices =
+    modal === "Select repository"
+      ? foundRepos.map((r) => () => useRepo(r))
+      : modal === "Select branch"
+        ? foundBranches.map((b) => () => useBranch(b))
+        : filtered.map((c) => c[3]);
+  const option = (i: number) => ({
+    id: "cmd" + i,
+    className: index === i ? "selected" : "",
+    onMouseEnter: () => highlight(i),
+  });
   const searchBox = (
     <label className="search">
       <Search />
       <input
         autoFocus
-        placeholder="Search…"
+        aria-label={modal}
+        placeholder={modal === "Find anything" ? "Type a file name or an action…" : "Search…"}
         value={query}
         onChange={(e) => {
           search(e.target.value);
           highlight(0);
         }}
         onKeyDown={(e) => {
-          if (modal !== "Commands") return;
-          if (e.key === "Enter") filtered[index]?.[3]();
-          if (e.key.startsWith("Arrow")) {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "Enter") {
+            e.preventDefault();
+            if (!busy) choices[index]?.();
+          }
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
             const next = Math.max(
               0,
               Math.min(
-                filtered.length - 1,
+                choices.length - 1,
                 index + (e.key === "ArrowDown" ? 1 : -1),
               ),
             );
@@ -58,22 +83,18 @@ export function CommandPalette({ state }: { state: WorkspaceState }) {
         <>
           {searchBox}
           <div className="options">
-            {repos
-              .filter((r) => match(r.name))
-              .map((r) => (
-                <button
-                  key={r.name}
-                  disabled={!!busy}
-                  onClick={() => {
-                    changeTarget(provider, r.name, r.branch);
-                    open();
-                  }}
-                >
-                  <BookMarked />
-                  {r.name}
-                </button>
-              ))}
-            {!busy && !error && !repos.some((r) => match(r.name)) && (
+            {foundRepos.map((r, i) => (
+              <button
+                {...option(i)}
+                key={r.name}
+                disabled={!!busy}
+                onClick={() => useRepo(r)}
+              >
+                <BookMarked />
+                {r.name}
+              </button>
+            ))}
+            {!busy && !error && !foundRepos.length && (
               <p>No repositories found. Check token access or your search.</p>
             )}
           </div>
@@ -83,14 +104,8 @@ export function CommandPalette({ state }: { state: WorkspaceState }) {
         <>
           {searchBox}
           <div className="options">
-            {branches.filter(match).map((b) => (
-              <button
-                key={b}
-                onClick={() => {
-                  changeTarget(provider, current.repo, b);
-                  open();
-                }}
-              >
+            {foundBranches.map((b, i) => (
+              <button {...option(i)} key={b} onClick={() => useBranch(b)}>
                 <GitBranch />
                 {b}
               </button>
@@ -109,21 +124,19 @@ export function CommandPalette({ state }: { state: WorkspaceState }) {
                 Use {current.branch || "main"} for the first commit
               </button>
             ) : (
-              !busy && !error && !branches.some(match) && <p>No matching branches.</p>
+              !busy && !error && !foundBranches.length && <p>No matching branches.</p>
             )}{" "}
           </div>
         </>
       )}
-      {modal === "Commands" && (
+      {modal === "Find anything" && (
         <>
           {searchBox}
           <div className="options">
             {filtered.map(([name, git, shortcut, act], i) => (
               <button
-                id={"cmd" + i}
-                key={name}
-                className={index === i ? "selected" : ""}
-                onMouseEnter={() => highlight(i)}
+                {...option(i)}
+                key={git + name}
                 onClick={act}
               >
                 {name}
@@ -131,7 +144,7 @@ export function CommandPalette({ state }: { state: WorkspaceState }) {
                 {shortcut && <kbd>{shortcut}</kbd>}
               </button>
             ))}
-            {!filtered.length && <p>No matching commands</p>}
+            {!filtered.length && <p>No matching files or actions</p>}
           </div>
         </>
       )}

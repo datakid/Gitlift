@@ -12,7 +12,15 @@
 
 **Multiple destinations are independent.**  GitLift checks branch heads, then writes in order: GitHub → GitLab → Codeberg. If a write fails, earlier commits stay in place. The failed and unattempted destinations remain staged. Check remote history before retrying, especially after a timeout. This copies staged changes, not repository history.
 
-**Files** shows the first destination. Select one initialized repository for branches, proposals, commit history, restore, and revert. Press `Ctrl/⌘ K` for commands or `?` for help.
+**Files** shows the first destination. Select one initialized repository for branches, proposals, commit history, restore, and revert. Press `Ctrl/⌘ K` to find a file or an action, or `?` for help.
+
+## Quick ways to work
+
+- **Find anything** (`Ctrl/⌘ K`) searches actions and files in one box. Arrows and Enter also work when choosing a repository or branch. In very large repositories it covers opened folders only.
+- **Paste to upload.** Copy a screenshot or file, then paste it into the open folder. Screenshots get a dated name.
+- **Commit messages write themselves.** Leave the message empty and GitLift describes the change, such as `Rename a.ts to b.ts`. You can edit it in the review before anything is sent.
+- **Guided connection.** The token page opens with the name and permissions filled in on GitHub and GitLab. Codeberg shows the permissions to choose.
+- **Faster repository switching.** The repository list is kept in memory, shown at once and refreshed in the background. It clears on disconnect.
 
 ## File manager
 
@@ -42,7 +50,7 @@ npm ci
 npm run dev
 ```
 
-Run `npm test` for local tests and `npm run build` for type checking and a production build. Use `npm run preview` to inspect it. Deploy only `dist/` over HTTPS. The project’s static `index.html` preview uses local browser-only compilation in `preview/`, alternate dependency bundles and main-thread diff processing. **Download ZIP** in that preview exports the Vite sources with a direct `src/main.tsx` entry. Compiled preview modules are kept in the IndexedDB `gitlift-build` record, so repeat visits skip compilation. Vite bypasses the preview loader. Use the normal Vite build for production performance and real accounts. Verify the Vitest suite, production build, mobile controls and a disposable repository round trip before relying on bulk operations.
+Run `npm test` for local tests and `npm run build` for type checking and a production build. Use `npm run preview` to inspect it. Deploy only `dist/` over HTTPS. Without Vite, `index.html` falls back to `app.html`, a preview that uses local browser-only compilation in `preview/`, alternate dependency bundles and main-thread diff processing. **Download ZIP** in that preview exports the Vite sources with a direct `src/main.tsx` entry. Compiled preview modules are kept in the IndexedDB `gitlift-build` record, so repeat visits skip compilation. Vite bypasses the preview loader. Use the normal Vite build for production performance and real accounts. Verify the Vitest suite, production build, mobile controls and a disposable repository round trip before relying on bulk operations.
 
 ## Account access
 

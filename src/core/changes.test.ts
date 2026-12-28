@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {drop,put,shift,statusOf} from './changes';
+import {describe,drop,put,shift,statusOf} from './changes';
 
 const sha='a'.repeat(40);
 const file=new Blob(['x']);
@@ -23,6 +23,16 @@ it('tracks moves back to the first path',()=>{
   expect(shift(moved,'c.ts','d.ts',file)).toMatchObject([{path:'d.ts',from:'a.ts'}]);
   expect(shift(moved,'c.ts','a.ts',file)[0].from).toBeUndefined();
   expect(drop(moved,['c.ts'],known)).toMatchObject([{path:'a.ts',remove:true}]);
+});
+
+it('writes a plain commit message from the changes',()=>{
+  expect(describe([])).toBe('');
+  expect(describe([{path:'docs/a.md',file}])).toBe('Add a.md');
+  expect(describe([{path:'b.ts',file,base:sha}])).toBe('Update b.ts');
+  expect(describe([{path:'b.ts',from:'a.ts',file,base:sha}])).toBe('Rename a.ts to b.ts');
+  expect(describe([{path:'src/a.ts',from:'a.ts',file,base:sha}])).toBe('Move a.ts to src');
+  expect(describe([{path:'a.ts',file},{path:'b.ts',file}])).toBe('Add a.ts and b.ts');
+  expect(describe([{path:'src/a.ts',file},{path:'src/ui/b.ts',file,base:sha},{path:'src/c.ts',remove:true,file,base:sha}])).toBe('Update 3 files in src');
 });
 
 it('splits a move when its old path is used again',()=>{

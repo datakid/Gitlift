@@ -4,7 +4,8 @@ import { useDraft } from "./useDraft";
 import { contents } from "../core/encode";
 import { inspect } from "../core/validate";
 import { filterItems } from "../core/ignore";
-import { put } from "../core/changes";
+import { describe, put } from "../core/changes";
+import { loadRepos, repoMemory } from "../providers/trees";
 import { nameOf } from "../core/explorer";
 import { type Item, type Draft } from "../core/draft";
 import { backup } from "../ui/files";
@@ -25,6 +26,8 @@ export type Page = 'Files'|'Changes'|'History'|'Branches';
 export type Step = { label: string; danger?: boolean; action: (value: string) => void };
 export type Pending = { text: string; field?: { label: string; value: string; optional?: boolean }; main: Step; other?: Step };
 
+export type Hit = { path: string; folder: boolean; go: () => void };
+
 export const idle = () => ({
   dirty: false,
   frozen: false,
@@ -32,6 +35,7 @@ export const idle = () => ({
   home: () => {},
   close: () => {},
   base: (_path: string): string | undefined => undefined,
+  find: (_query: string): Hit[] => [],
 });
 
 export function reviewBranch(message: string, at = Date.now()) {
@@ -138,6 +142,7 @@ export function useWorkspace() {
     message = useRef<HTMLTextAreaElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
   const timer = useRef(0);
+  const ticket = useRef(0);
   const destinations: Draft[] = d.mirror
     ? [d, { ...d, repo: d.mirror.repo, branch: d.mirror.branch, provider: d.provider === 'GitHub' ? 'GitLab' : 'Codeberg', mirror: undefined },
        ...(d.mirror.codeberg ? [{ ...d, ...d.mirror.codeberg, provider: 'Codeberg', mirror: undefined }] : [])]
@@ -253,6 +258,7 @@ export function useWorkspace() {
     (dir ? folder : file).current?.click();
   }
   function connect(p = d.provider, next = false) {
+    ticket.current++;
     choose(p);
     auth.retain(false);
     afterLogin(next);
@@ -262,9 +268,22 @@ export function useWorkspace() {
     if(!canLeaveEditor())return;
     if (!accounts[p]) return connect(p, true);
     choose(p);
-    setRepos([]);
+    const mine = ++ticket.current;
+    const cached = repoMemory(p);
+    const load = () => loadRepos(p, () => service(p).repos());
+    setRepos(cached || []);
     open("Select repository");
-    run("Loading repositories", async () => setRepos(await service(p).repos()));
+    if (!cached) {
+      run("Loading repositories", async () => setRepos(await load()));
+      return;
+    }
+    void load()
+      .then((rows) => {
+        if (mine === ticket.current) setRepos(rows);
+      })
+      .catch((e) => {
+        if (mine === ticket.current) expire(e);
+      });
   }
   function branch(t = d) {
     if(!canLeaveEditor())return;
@@ -288,16 +307,16 @@ export function useWorkspace() {
       if (!accounts[t.provider] || !t.repo) return repository(t.provider);
       if (!t.branch) return branch(t);
     }
-    if (!statusOnly&&!d.message.trim()) {
-      compose();
-      return notify("Write a short description of your changes.");
+    const text=d.message.trim()?d.message:describe(d.items);
+    if(!statusOnly){
+      if(text!==d.message)patch({message:text});
+      open("Review push");
     }
-    if(!statusOnly)open("Review push");
     rememberStatus(undefined);
     compare(undefined);
     run("Checking files and destinations", async () => {
       flag(undefined);
-      try { await inspect(d,checked.current); }
+      try { await inspect(statusOnly?d:{...d,message:text},checked.current); }
       catch(e){ if(e instanceof SecretWarning) flag(e); throw e; }
       const plans=await Promise.all(destinations.map(t=>plan(t,service(t.provider))));
       const labels=new Map<Item,string>();
@@ -353,6 +372,8 @@ export function useWorkspace() {
     if (!review) return;
     run("Pushing changes", async () => {
       link('');
+      if(!d.message.trim())throw Error('Write a short description of your changes.');
+      await inspect({...d,items:[]});
       if(pitch){
         if(d.mirror||!review[0].sha||!pitch.title.trim()||!pitch.source.trim()) throw Error('Choose one initialized repository, a new branch and a title.');
         await inspect({...d,items:[],message:pitch.title+'\n'+pitch.description});
@@ -484,7 +505,15 @@ export function useWorkspace() {
     ["Help & privacy", "", "?", () => open("Help & privacy")],
   ];
   const match = (s: string) => s.toLowerCase().includes(query.toLowerCase());
-  const filtered = commands.filter(([a, b]) => match(a + " " + b));
+  const found: typeof commands = modal === "Find anything" && query.trim()
+    ? explorer.current.find(query).map(({ path, folder, go }) => [path, folder ? "folder" : "file", "", () => {
+        open();
+        if (!canLeaveEditor()) return;
+        navigate("Files");
+        go();
+      }])
+    : [];
+  const filtered = [...commands.filter(([a, b]) => match(a + " " + b)), ...found];
   const key = useEffectEvent((e: KeyboardEvent) => {
     if((e.target as Element).closest?.('.cm-editor'))return;
     if (e.key === "Escape") {
@@ -497,7 +526,7 @@ export function useWorkspace() {
     if (e.ctrlKey || e.metaKey) {
       if (k === "k") {
         e.preventDefault();
-        open(modal === "Commands" ? "" : "Commands");
+        open(modal === "Find anything" ? "" : "Find anything");
         return;
       }
       if (modal) return;
