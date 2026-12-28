@@ -4,6 +4,18 @@ export type ChangeSet = {
   upserts: { path: string; base64: Blob; file?: Blob; mode?: string }[];
   deletions: string[];
 };
+export function splitMessage(message: string) {
+  const at = message.indexOf("\n");
+  return at < 0
+    ? { title: message, description: "" }
+    : {
+        title: message.slice(0, at),
+        description: message.slice(at + 1).replace(/^\n/, ""),
+      };
+}
+export function joinMessage(title: string, description: string) {
+  return description ? title + "\n\n" + description : title;
+}
 export function githubPayload(
   repo: string,
   branch: string,
@@ -11,7 +23,7 @@ export function githubPayload(
 ) {
   if (!changes.expectedHead)
     throw Error("An existing branch is needed for this commit.");
-  const [headline, ...rest] = changes.message.trim().split("\n");
+  const { title, description } = splitMessage(changes.message.trim());
   return {
     query:
       "mutation Push($input:CreateCommitOnBranchInput!){createCommitOnBranch(input:$input){commit{url oid}}}",
@@ -22,7 +34,7 @@ export function githubPayload(
           branchName: branch,
         },
         expectedHeadOid: changes.expectedHead,
-        message: { headline, body: rest.join("\n") },
+        message: { headline: title.trim(), body: description },
         fileChanges: {
           additions: changes.upserts.map(({ path, base64 }) => ({
             path,

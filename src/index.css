@@ -203,6 +203,13 @@ b[data-status=Deleted]{color:var(--gone)!important}
 .fields{display:flex;flex-direction:column;gap:16px;padding:4px 18px 18px}
 .destination{display:grid;gap:12px}
 .input span{flex:1;overflow:hidden;text-overflow:ellipsis}
+.commitFields{display:grid;gap:12px}
+.commitFields input[id]:not([hidden]){font-weight:570}
+.labelRow{display:flex;align-items:center;gap:8px;min-height:28px}
+.labelRow label{margin-right:auto}
+.labelRow small{font-variant-numeric:tabular-nums}
+.labelRow [data-long=true]{color:var(--edited)}
+label small{font-weight:450}
 .suggest{padding:0 4px;min-height:28px;color:var(--link);font-size:13px}
 .push{min-height:46px;font-size:15px}
 .push kbd{color:#fff;border-color:#ffffff55;margin-left:4px}
@@ -215,7 +222,7 @@ b[data-status=Deleted]{color:var(--gone)!important}
 
 label{display:block;font-weight:570;font-size:13px}
 .input,textarea,input:not([type=checkbox],[hidden]){display:flex;align-items:center;gap:9px;width:100%;min-height:42px;margin-top:6px;padding:9px 12px;border:1px solid var(--edge);border-radius:9px;background:var(--card);color:var(--ink);font-size:14px;font-weight:450;text-align:left}
-textarea{display:block;min-height:88px;resize:vertical}
+textarea{display:block;min-height:88px;max-height:40dvh;line-height:1.5;resize:vertical;field-sizing:content}
 ::placeholder{color:var(--soft)!important}
 input[type=checkbox]{appearance:none;display:grid;place-items:center;flex:none;width:18px;height:18px;border:1.5px solid var(--edge);border-radius:6px;background:var(--card);cursor:pointer;transition:background .12s,border-color .12s}
 input[type=checkbox]:hover{border-color:var(--accent)}

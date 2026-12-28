@@ -5,6 +5,7 @@ import {historyOf,refreshHistory,rememberHistory,warmHistory} from '../providers
 import {Rewind} from './Rewind';
 import {allowed} from '../core/path';
 import {drop,put,shift} from '../core/changes';
+import {joinMessage} from '../core/commit';
 import {text} from '../core/diff';
 import {pool} from '../core/pool';
 import {arrange,collect,deletions,directory,group,keyOf,listing,nameOf,occupied,parentOf,replacement,search,within,type Row,type Sort} from '../core/explorer';
@@ -397,7 +398,7 @@ function Explorer({state:s}:Props){
     if(now)commit(next,path);
   }
   function commit(next:Item[],path:string){
-    prompt('Commit now',{text:`Sends only ${nameOf(path)} to ${branch}. Your other changes stay here.`,field:{label:'Commit message',value:'Update '+path},main:{label:'Commit to '+branch,action:value=>void run('Committing',()=>s.commitNow(next.filter(i=>i.path===path),value,next.filter(i=>i.path!==path)))}});
+    prompt('Commit now',{text:`Sends only ${nameOf(path)} to ${branch}. Your other changes stay here.`,field:{label:'Commit title',value:'Update '+nameOf(path)},note:'Description',main:{label:'Commit to '+branch,action:(value,note)=>void run('Committing',()=>s.commitNow(next.filter(i=>i.path===path),joinMessage(value.trim(),note.trim()),next.filter(i=>i.path!==path)))}});
   }
   function swap(files:File[]){
     if(!files.length||frozen)return;

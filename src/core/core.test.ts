@@ -3,7 +3,7 @@ import { allowed, inspect } from "./validate";
 import { filterItems } from "./ignore";
 import { contents, payload } from "./encode";
 import { empty, restore, validateDraft } from "./draft";
-import { githubPayload, gitlabPayload } from "./commit";
+import { githubPayload, gitlabPayload, joinMessage, splitMessage } from "./commit";
 const file = (path: string, text = "hello") => ({
   path,
   file: new Blob([text]),
@@ -114,6 +114,23 @@ it("builds a single guarded GraphQL mutation for additions and deletions", async
       deletions: [{ path: "old" }],
     },
   });
+});
+it.each([
+  ["Title", ""],
+  ["Title", "First\n\nSecond"],
+  ["Title", "\nStarts with a blank line"],
+  ["", "Only a description"],
+])("keeps title %j and description %j apart while typing", (title, description) =>
+  expect(splitMessage(joinMessage(title, description))).toEqual({ title, description }),
+);
+it("sends the description as the commit body without the blank separator", () => {
+  const message = joinMessage("Title", "One\n\nTwo");
+  expect(
+    githubPayload("owner/project", "main", { ...changes, message }).variables.input.message,
+  ).toEqual({ headline: "Title", body: "One\n\nTwo" });
+  expect(gitlabPayload("main", { ...changes, message, deletions: [] }, new Map()).commit_message).toBe(
+    "Title\n\nOne\n\nTwo",
+  );
 });
 it("sends only GitHub's branch name input, never a ref", () => {
   const input = githubPayload("owner/project", "main", changes).variables.input;

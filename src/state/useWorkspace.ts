@@ -5,6 +5,7 @@ import { contents } from "../core/encode";
 import { inspect } from "../core/validate";
 import { filterItems } from "../core/ignore";
 import { describe, put } from "../core/changes";
+import { joinMessage, splitMessage } from "../core/commit";
 import { loadRepos, repoMemory } from "../providers/trees";
 import { nameOf } from "../core/explorer";
 import { type Item, type Draft } from "../core/draft";
@@ -23,8 +24,8 @@ const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
 const themes = ["System", "Light", "Dark"];
 const hosts = ['GitHub','GitLab','Codeberg'];
 export type Page = 'Files'|'Changes'|'History'|'Branches';
-export type Step = { label: string; danger?: boolean; action: (value: string) => void };
-export type Pending = { text: string; field?: { label: string; value: string; optional?: boolean }; main: Step; other?: Step };
+export type Step = { label: string; danger?: boolean; action: (value: string, note: string) => void };
+export type Pending = { text: string; field?: { label: string; value: string; optional?: boolean }; note?: string; main: Step; other?: Step };
 
 export type Hit = { path: string; folder: boolean; go: () => void };
 
@@ -54,10 +55,11 @@ export function reviewBranch(message: string, at = Date.now()) {
 }
 export function reviewPitch(message: string, at = Date.now()): Pitch {
   const clean = message.trim();
+  const { title, description } = splitMessage(clean);
   return {
     source: reviewBranch(clean, at),
-    title: clean.split("\n")[0] || "Changes",
-    description: clean,
+    title: title.trim() || "Changes",
+    description,
   };
 }
 export async function sendForReview(
@@ -139,7 +141,7 @@ export function useWorkspace() {
   const file = useRef<HTMLInputElement>(null),
     folder = useRef<HTMLInputElement>(null),
     json = useRef<HTMLInputElement>(null),
-    message = useRef<HTMLTextAreaElement>(null),
+    message = useRef<HTMLInputElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
   const timer = useRef(0);
   const ticket = useRef(0);
@@ -296,7 +298,8 @@ export function useWorkspace() {
     );
   }
   const [snapshot,rememberStatus]=useState<{draft:Draft;revision:number;labels:Map<Item,string>}>();
-  const statuses=snapshot?.draft===d&&snapshot.revision===revision?snapshot.labels:undefined;
+  const same=(old:Draft)=>old.items===d.items&&old.provider===d.provider&&old.repo===d.repo&&old.branch===d.branch&&old.mirror===d.mirror;
+  const statuses=snapshot&&same(snapshot.draft)&&snapshot.revision===revision?snapshot.labels:undefined;
   function prepare(){
     if(!canLeaveEditor())return;
     checkFiles(false);
@@ -307,7 +310,8 @@ export function useWorkspace() {
       if (!accounts[t.provider] || !t.repo) return repository(t.provider);
       if (!t.branch) return branch(t);
     }
-    const text=d.message.trim()?d.message:describe(d.items);
+    const {title,description}=splitMessage(d.message);
+    const text=title.trim()?d.message:joinMessage(describe(d.items),description);
     if(!statusOnly){
       if(text!==d.message)patch({message:text});
       open("Review push");
@@ -355,7 +359,7 @@ export function useWorkspace() {
       upserts:p.upserts.map(({path,from,file,mode},i)=>({path,base64:data[i],file,mode:mode||p.modes?.get(from||path)})),
       deletions:p.deletions,
     },p.existing,text=>wait(`Pushing to ${t.provider} · ${text}`));
-    log(old=>[{url,title:t.message,target:`${t.provider} · ${t.repo} · ${target}`,date:new Date().toLocaleString()},...old].slice(0,100));
+    log(old=>[{url,title:splitMessage(t.message).title,target:`${t.provider} · ${t.repo} · ${target}`,date:new Date().toLocaleString()},...old].slice(0,100));
   }
   async function commitNow(items:Item[],text:string,rest:Item[]){
     const draft:Draft={...d,mirror:undefined,items,message:text};
@@ -372,7 +376,7 @@ export function useWorkspace() {
     if (!review) return;
     run("Pushing changes", async () => {
       link('');
-      if(!d.message.trim())throw Error('Write a short description of your changes.');
+      if(!splitMessage(d.message).title.trim())throw Error('Add a commit title first.');
       await inspect({...d,items:[]});
       if(pitch){
         if(d.mirror||!review[0].sha||!pitch.title.trim()||!pitch.source.trim()) throw Error('Choose one initialized repository, a new branch and a title.');

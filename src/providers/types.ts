@@ -10,7 +10,7 @@ export type Decision='merge'|'squash'|'close';
 export type Gate='open'|'review'|'unknown';
 export type BranchInfo={name:string;sha?:string;title?:string;author?:string;date?:string;canPush?:boolean;request?:{number:number;title:string;url:string}};
 export type BranchPage={branches:BranchInfo[];after?:string};
-export type Revision={sha:string;parents:string[];title:string;date:string;author:string;url:string};
+export type Revision={sha:string;parents:string[];title:string;body?:string;date:string;author:string;url:string};
 export type Difference={path:string;before?:Entry;after?:Entry};
 export interface GitProvider {
   revertCommit?(repo:string,branch:string,sha:string,head:string):Promise<string>;

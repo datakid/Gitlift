@@ -1,13 +1,19 @@
 import {useState} from 'react';
-import type {Pending,WorkspaceState} from '../state/useWorkspace';
+import type {Pending,Step,WorkspaceState} from '../state/useWorkspace';
 function Ask({pending,open}:{pending:Pending;open:()=>void}){
-  const {text,field,main,other}=pending;
+  const {text,field,note,main,other}=pending;
   const [value,type]=useState(field?.value||'');
+  const [extra,write]=useState('');
   const missing=!!field&&!field.optional&&!value.trim();
-  const act=(action:(value:string)=>void)=>{open();action(value);};
+  const act=(action:Step['action'])=>{open();action(value,extra);};
   return <form onSubmit={e=>{e.preventDefault();if(!missing)act(main.action);}}>
     <p>{text}</p>
     {field&&<label>{field.label}<input data-field={field.label} autoComplete="off" spellCheck={false} value={value} onChange={e=>type(e.target.value)}/></label>}
+    {note&&<label>{note} <small>optional</small><textarea value={extra} onChange={e=>write(e.target.value)} onKeyDown={e=>{
+      if(e.key!=='Enter'||!e.ctrlKey&&!e.metaKey)return;
+      e.preventDefault();e.stopPropagation();
+      e.currentTarget.form?.requestSubmit();
+    }}/></label>}
     <div className="buttons end">
       <button type="button" onClick={open}>Cancel</button>
       {other&&<button type="button" className="outlineBtn" disabled={missing} onClick={()=>act(other.action)}>{other.label}</button>}

@@ -1,4 +1,4 @@
-import { useState, useEffect, useReducer } from "react";
+import { useState, useEffect, useReducer, useRef } from "react";
 import { get, set } from "idb-keyval";
 import { validateDraft, empty, type Draft, type Item } from "../core/draft";
 export type Log = { url: string; title: string; target: string; date: string };
@@ -47,6 +47,7 @@ export function useDraft(choose: (p: string) => void) {
       active = false;
     };
   }, [choose]);
+  const stored = useRef<Item[] | undefined>(undefined);
   useEffect(() => {
     if (!ready || !writable) return;
     let active = true;
@@ -56,13 +57,18 @@ export function useDraft(choose: (p: string) => void) {
       if (!pending) return;
       pending = false;
       set(key, { d, logs })
-        .then(() => active && save("Saved locally"))
+        .then(() => {
+          stored.current = d.items;
+          if (active) save("Saved locally");
+        })
         .catch(() => active && save("Not saved"));
     };
     const hide = () => {
       if (document.visibilityState === "hidden") flush();
     };
-    const timer = setTimeout(flush, Math.min(1500, 180 + d.items.length / 4));
+    // Every save rewrites all staged files, so wait for a longer pause while only text changes.
+    const typing = d.items.length > 0 && stored.current === d.items;
+    const timer = setTimeout(flush, typing ? 1000 : Math.min(1500, 180 + d.items.length / 4));
     document.addEventListener("visibilitychange", hide);
     window.addEventListener("pagehide", flush);
     return () => {

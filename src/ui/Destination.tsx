@@ -7,6 +7,8 @@ import {
   WandSparkles,
 } from "lucide-react";
 import { describe } from "../core/changes";
+import { joinMessage, splitMessage } from "../core/commit";
+import { CommitFields } from "./CommitFields";
 import { Mark } from "./Icon";
 import type { WorkspaceState } from "../state/useWorkspace";
 export function Destination({ state }: { state: WorkspaceState }) {
@@ -22,6 +24,7 @@ export function Destination({ state }: { state: WorkspaceState }) {
     mod,
   } = state;
 
+  const { title, description } = splitMessage(d.message);
   const mode = !d.mirror ? d.provider : d.mirror.codeberg ? 'All 3' : d.provider === 'GitLab' ? 'GitLab + Codeberg' : 'Both';
   const target = (provider: string) => {
     const found = destinations.find(t => t.provider === provider);
@@ -89,27 +92,22 @@ export function Destination({ state }: { state: WorkspaceState }) {
               </label>
             </div>
           ))}
-          <div>
-            <div className="flex justify-between items-center">
-              <label htmlFor="message">Commit message</label>
-              {!!d.items.length && !d.message && (
-                <button
-                  className="suggest"
-                  onClick={() => patch({ message: describe(d.items) })}
-                >
-                  <WandSparkles />
-                  Suggest
-                </button>
-              )}
-            </div>
-            <textarea
-              id="message"
-              ref={message}
-              value={d.message}
-              onChange={(e) => patch({ message: e.target.value })}
-              placeholder={d.items.length ? `Leave empty to use “${describe(d.items)}”` : "Describe your changes…"}
-            />
-          </div>
+          <CommitFields
+            id="message"
+            titleRef={message}
+            value={d.message}
+            onChange={(message) => patch({ message })}
+            placeholder={describe(d.items) || "Describe your changes…"}
+            action={!!d.items.length && !title && (
+              <button
+                className="suggest"
+                onClick={() => patch({ message: joinMessage(describe(d.items), description) })}
+              >
+                <WandSparkles />
+                Suggest
+              </button>
+            )}
+          />
           <button className="primary push" onClick={prepare}>
             <ArrowUp />
             Review &amp; push<kbd>{mod} ↵</kbd>

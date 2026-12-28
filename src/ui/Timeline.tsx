@@ -70,7 +70,8 @@ export function Timeline({state:s}:Props){
   }
   if(changes)return <div className="remote">
     <button onClick={()=>show(undefined)}>← Back to history</button>
-    <strong>{revision?revision.title:`${branch} → ${target}`} · {changes.length} files</strong>
+    <strong>{revision?revision.title:`${branch} → ${target}`} · {changes.length} {changes.length===1?'file':'files'}</strong>
+    {revision?.body&&<p className="commitBody">{revision.body}</p>}
     {revision&&revision.parents.length<=1&&changes.length>0&&<button onClick={()=>undo(revision,changes)}>Undo this commit · revert</button>}
     {changes.map(({before,after,path})=><article key={path}>
       <DiffView label={`${!before?'New':!after?'Deleted':'Changed'} · ${path}`} onError={s.expire} load={()=>Promise.all([blob(before),blob(after)])}/>
@@ -88,7 +89,7 @@ export function Timeline({state:s}:Props){
     {error||(!commits?'Loading history…':!commits.length?'No more commits.':'')}
     {days.map(({day,rows})=><section key={day}>
       <h3>{day}</h3>
-      {rows.map(c=><article key={c.sha}><button onClick={()=>compare(c)}>{c.title}</button><small>{c.author} · {new Date(c.date).toLocaleString()} · <a href={/^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\//.test(c.url)?c.url:undefined} target="_blank" rel="noreferrer">{c.sha.slice(0,8)} ↗</a></small></article>)}
+      {rows.map(c=><article key={c.sha}><button onClick={()=>compare(c)}>{c.title}</button>{c.body&&<p className="commitLine">{c.body.split('\n')[0]}</p>}<small>{c.author} · {new Date(c.date).toLocaleString()} · <a href={/^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\//.test(c.url)?c.url:undefined} target="_blank" rel="noreferrer">{c.sha.slice(0,8)} ↗</a></small></article>)}
     </section>)}
     {!!commits?.length&&<div className="tools"><button disabled={!older} onClick={loadOlder}>Older</button></div>}
   </div>;

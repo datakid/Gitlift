@@ -73,8 +73,11 @@ console.log('found: '+[...document.querySelectorAll('dialog[open] .options butto
 await click('dialog[open] .options button');await wait(400);
 console.log('opened: '+find('.viewer .title')?.innerText.replace(/\s+/g,' '));
 await click('[title="Changes"]');
+const details=await until('.commitFields textarea');
+Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(details,'First line\n\nSecond paragraph');
+details.dispatchEvent(new Event('input',{bubbles:true}));await wait(150);
 await click('.push');await wait(900);
-console.log('message: '+find('#message')?.value);
+console.log('message: '+find('#message')?.value+' | '+JSON.stringify(find('.commitFields textarea')?.value));
 console.log('review: '+find('dialog[open]')?.innerText.replace(/\s+/g,' ').slice(0,300));
 await click('dialog[open] [aria-label="Close"]');
 await click('[title="Files"]');

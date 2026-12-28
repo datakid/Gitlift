@@ -8,7 +8,7 @@
 
 1. Connect an account, then choose a repository and branch. **Files** opens like a file manager.
 2. Open a file to edit it. Rename, move, delete, download, replace or create files. Uploads and dropped files go into the open folder.
-3. Open **Changes**, compare each file, write a message and choose **Review & push**. Pick **Both** (GitHub + GitLab) or **All 3** there to send to several hosts. **Commit now** in the editor sends a single file.
+3. Open **Changes**, compare each file, write a title and an optional description, then choose **Review & push**. Pick **Both** (GitHub + GitLab) or **All 3** there to send to several hosts. **Commit now** in the editor sends a single file.
 
 **Multiple destinations are independent.**  GitLift checks branch heads, then writes in order: GitHub → GitLab → Codeberg. If a write fails, earlier commits stay in place. The failed and unattempted destinations remain staged. Check remote history before retrying, especially after a timeout. This copies staged changes, not repository history.
 
@@ -18,7 +18,7 @@
 
 - **Find anything** (`Ctrl/⌘ K`) searches actions and files in one box. Arrows and Enter also work when choosing a repository or branch. In very large repositories it covers opened folders only.
 - **Paste to upload.** Copy a screenshot or file, then paste it into the open folder. Screenshots get a dated name.
-- **Commit messages write themselves.** Leave the message empty and GitLift describes the change, such as `Rename a.ts to b.ts`. You can edit it in the review before anything is sent.
+- **Commit messages write themselves.** Leave the title empty and GitLift describes the change, such as `Rename a.ts to b.ts`. You can edit the title and description in the review before anything is sent. Pasting a whole message into an empty title fills both boxes, and **History** shows descriptions too.
 - **Guided connection.** The token page opens with the name and permissions filled in on GitHub and GitLab. Codeberg shows the permissions to choose.
 - **Faster repository switching.** The repository list is kept in memory, shown at once and refreshed in the background. It clears on disconnect.
 
