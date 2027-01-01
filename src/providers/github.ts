@@ -5,7 +5,8 @@ import { githubPayload, type ChangeSet } from "../core/commit";
 import { text } from "../core/diff";
 import { pool } from "../core/pool";
 import { Interrupted } from "../core/net";
-import { http } from "./http";
+import { hash } from "../core/hash";
+import { http, ProviderError } from "./http";
 import { checkChanges, parts, enc, moved, resolveHead, reviewAt, reviewFromTree, touchedFolders } from "./shared";
 import { fullTree } from "./trees";
 import type { BranchInfo, Entry, Gate, GitProvider } from "./types";
@@ -14,6 +15,9 @@ function base(repo: string) {
 }
 type Node = { path: string; mode: string; type: "blob"; sha?: string | null; content?: string };
 type Progress = (text: string) => void;
+const uploaded = new Set<string>();
+const DIRECT_LIMIT = 100;
+const INLINE_BUDGET = 1048576;
 async function inline(file?: Blob) {
   if (!file || file.size > 1048576) return undefined;
   return text(file).catch(() => undefined);
@@ -34,22 +38,41 @@ export function github(token: string): GitProvider {
       () => branches(repo),
     );
   async function writeTree(repo: string, branch: string, c: ChangeSet, progress?: Progress) {
+    let publishing = false;
+    try {
+      return await upload(repo, branch, c, () => (publishing = true), progress);
+    } catch (e) {
+      if (publishing || !(e instanceof Interrupted) || e.stopped) throw e;
+      throw new Interrupted(false, false, "Connection lost during upload. The commit was not made. Push again to resume.");
+    }
+  }
+  async function upload(repo: string, branch: string, c: ChangeSet, publish: () => void, progress?: Progress) {
     const git = base(repo) + "/git";
     const patient = progress || (() => {});
     const parent = await request<{ tree: { sha: string } }>(
       "GET",
       git + "/commits/" + enc(c.expectedHead!),
+      undefined,
+      { patient },
     );
     let tree = parent.tree.sha;
-    const flush = async (nodes: Node[]) => {
-      tree = (
-        await request<{ sha: string }>(
-          "POST",
-          git + "/trees",
-          { base_tree: tree, tree: nodes },
-          { patient },
-        )
-      ).sha;
+    const flush = async (nodes: Node[]): Promise<void> => {
+      try {
+        tree = (
+          await request<{ sha: string }>(
+            "POST",
+            git + "/trees",
+            { base_tree: tree, tree: nodes },
+            { patient },
+          )
+        ).sha;
+      } catch (e) {
+        const heavy = e instanceof ProviderError && (e.status === 413 || e.status >= 500);
+        if (!heavy || nodes.length < 2) throw e;
+        const half = Math.ceil(nodes.length / 2);
+        await flush(nodes.slice(0, half));
+        await flush(nodes.slice(half));
+      }
     };
     const removals: Node[] = c.deletions.map((path) => ({
       path,
@@ -62,27 +85,30 @@ export function github(token: string): GitProvider {
     while (done < c.upserts.length) {
       let end = done,
         size = 0;
-      while (end < c.upserts.length && end - done < 200 && size < 4194304)
+      while (end < c.upserts.length && end - done < 200 && size < INLINE_BUDGET)
         size += c.upserts[end++].base64.size;
       const group = c.upserts.slice(done, end);
       const ready: Node[] = new Array(group.length);
       await pool(group, 4, async ({ path, base64, file, mode }, i) => {
         const node = { path, mode: mode || "100644", type: "blob" as const };
         const content = await inline(file);
-        ready[i] =
-          content !== undefined
-            ? { ...node, content }
-            : {
-                ...node,
-                sha: (
-                  await request<{ sha: string }>(
-                    "POST",
-                    git + "/blobs",
-                    { content: base64, encoding: "base64" },
-                    { patient },
-                  )
-                ).sha,
-              };
+        if (content !== undefined) {
+          ready[i] = { ...node, content };
+          return;
+        }
+        const key = file && repo + "\n" + (await hash(file));
+        if (key && uploaded.has(key)) {
+          ready[i] = { ...node, sha: key.slice(repo.length + 1) };
+          return;
+        }
+        const { sha } = await request<{ sha: string }>(
+          "POST",
+          git + "/blobs",
+          { content: base64, encoding: "base64" },
+          { patient },
+        );
+        if (key) uploaded.add(repo + "\n" + sha);
+        ready[i] = { ...node, sha };
       });
       await flush([...removals.splice(0), ...ready]);
       done = end;
@@ -96,6 +122,7 @@ export function github(token: string): GitProvider {
       { message: c.message.trim(), tree, parents: [c.expectedHead] },
       { again: true },
     );
+    publish();
     await request(
       "PATCH",
       git + "/refs/heads/" + branch.split("/").map(enc).join("/"),
@@ -223,8 +250,8 @@ export function github(token: string): GitProvider {
   async function write(repo: string, branch: string, c: ChangeSet, progress?: Progress) {
     const size = c.upserts.reduce((sum, { base64 }) => sum + base64.size, 0);
     if (
-      c.upserts.length + c.deletions.length > 400 ||
-      size > 20000000 ||
+      c.upserts.length + c.deletions.length > DIRECT_LIMIT ||
+      size > 5000000 ||
       c.upserts.some(({ mode }) => mode === "100755")
     )
       return writeTree(repo, branch, c, progress);
@@ -293,7 +320,9 @@ export function github(token: string): GitProvider {
             branch,
             { ...c, expectedHead: result.commit.sha, upserts: rest },
             progress,
-          );
+          ).catch((e) => {
+            throw e instanceof Interrupted ? new Interrupted(true, e.stopped) : e;
+          });
         return { url: result.commit.html_url, sha: result.commit.sha };
       }
       return write(repo, branch, c, progress);

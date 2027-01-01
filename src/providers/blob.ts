@@ -10,7 +10,13 @@ type Load=()=>Promise<{content:string;size:number;encoding:string}>;
 const pending=new Map<string,Promise<Blob>>();
 function remember(key:string,file:Blob){
   memory.set(key,file);
-  if(memory.size>64) memory.delete([...memory.keys()][0]);
+  let total=0;
+  for(const item of memory.values()) total+=item.size;
+  for(const [old,item] of memory){
+    if(total<=67108864 && memory.size<=2000) break;
+    memory.delete(old);
+    total-=item.size;
+  }
 }
 export async function read(provider:string,repo:string,sha:string,load:Load){
   const key=JSON.stringify([provider,repo,sha]);
@@ -33,7 +39,7 @@ async function retrieve(key:string,sha:string,load:Load){
   for(let i=0;i<raw.length;i++)data[i]=raw.charCodeAt(i);
   const file=new Blob([data]);
   if(file.size!==row.size || await hash(file)!==sha) throw Error('File verification failed. Refresh the repository.');
-  if(file.size<=524288) remember(key,file);
+  if(file.size<=2097152) remember(key,file);
   if(file.size<=65536) try {
     await text(file);
     await update<Cache>(store,old=>[[key,file] as [string,Blob],...(old||[]).filter(([id])=>id!==key)].slice(0,32));
