@@ -71,3 +71,17 @@ it("does not upload the same file again after a failed push", async () => {
   await expect(api.commit("team/demo", "main", binary, new Set())).resolves.toMatchObject({ sha: "new" });
   expect(blobs).toBe(1);
 });
+
+it("retries a download that drops part way and verifies it", async () => {
+  const { hash } = await import("../core/hash");
+  const sha = await hash(new Blob(["hello"]));
+  let calls = 0;
+  vi.stubGlobal("fetch", async () =>
+    ++calls === 1
+      ? new Response(new ReadableStream({ start: (c) => c.error(new Error("dropped")) }))
+      : json({ content: btoa("hello"), size: 5, encoding: "base64" }),
+  );
+  const blob = await getProvider("GitHub", "").readBlob("team/demo", sha);
+  expect(await blob.text()).toBe("hello");
+  expect(calls).toBe(2);
+});

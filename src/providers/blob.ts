@@ -29,7 +29,7 @@ export async function read(provider:string,repo:string,sha:string,load:Load){
   return job;
 }
 async function retrieve(key:string,sha:string,load:Load){
-  const cached=await get<Cache>(store).catch(()=>undefined);
+  const cached=await Promise.resolve().then(()=>get<Cache>(store)).catch(()=>undefined);
   const previous=cached?.find(([id])=>id===key)?.[1];
   if(previous && await hash(previous)===sha) {remember(key,previous);return previous;}
   const row=await load();
