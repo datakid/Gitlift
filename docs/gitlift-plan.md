@@ -69,13 +69,24 @@ The starting point was a failed push of 194 files. GitLift sent GitHub `refName`
 
 **Accepted when** an old file can be restored and pushed with its original checksum, quick slider movement loads only the final snapshot, and nothing overflows on a 390 px screen.
 
+## Milestone 5: Dropped connections
+
+**Goal.** A lost connection never locks the screen, loses work or duplicates a commit.
+
+- Time out stalled requests, retry reads and let the user stop any action.
+- After a lost reply, look for the commit on the branch instead of sending it again.
+- Keep the draft and review open, and let Send for review resume.
+- Open the app offline with a service worker that stores only public app files.
+
+**Accepted when** `check-connection.html` passes, and turning Wi-Fi off during a push to a disposable repository leaves either one commit or a draft that can be pushed again.
+
 ## Out of scope
 
-Cherry-picking by drag and drop, branch deletion, ahead and behind counts, squashing, offline mode, new hosts and a visual redesign.
+Cherry-picking by drag and drop, branch deletion, ahead and behind counts, squashing, background pushes while offline, new hosts and a visual redesign.
 
 ## Current status
 
-All four milestones are on `main` at commit `2ed72cd`, with [unit and live checks passing](https://github.com/datakid/Gitlift/actions/runs/52009850965). The live test depends on the `protected-check` branch and its pull request rule, so keep both.
+Milestone 5 still needs its real network test. Milestones 1 to 4 are on `main` at commit `2ed72cd`, with [unit and live checks passing](https://github.com/datakid/Gitlift/actions/runs/52009850965). The live test depends on the `protected-check` branch and its pull request rule, so keep both.
 
 ## Open improvements
 

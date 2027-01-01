@@ -12,7 +12,7 @@ export function Timeline({state:s}:Props){
   const {provider,repo,branch}=d,api=service(provider);
   const [commits,set]=useState<Revision[]|undefined>(()=>historyOf(provider,repo,branch));
   const [older,setOlder]=useState(()=>(commits?.length||0)>=30);
-  const [error,warn]=useState('');
+  const [error,warn]=useState(''),[attempt,retry]=useState(0);
   const [target,type]=useState(''),[revision,pick]=useState<Revision>(),[changes,show]=useState<Difference[]>();
   useEffect(()=>{
     let active=true;
@@ -23,7 +23,7 @@ export function Timeline({state:s}:Props){
       set(rows);
     }).catch(e=>{if(active){s.expire(e);warn(e.message);}});
     return ()=>{active=false;};
-  },[]);
+  },[attempt]);
   function loadOlder(){
     run('Loading history',async()=>{
       const loaded=commits||[];
@@ -86,7 +86,7 @@ export function Timeline({state:s}:Props){
   return <div className="remote">
     <label>Compare {branch} to<input placeholder="Other branch" value={target} onChange={e=>type(e.target.value)}/></label>
     <button disabled={!target} onClick={()=>compare()}>Compare branch tips</button>
-    {error||(!commits?'Loading history…':!commits.length?'No more commits.':'')}
+    {error?<p>{error} <button className="link" onClick={()=>retry(n=>n+1)}>Try again</button></p>:(!commits?'Loading history…':!commits.length?'No more commits.':'')}
     {days.map(({day,rows})=><section key={day}>
       <h3>{day}</h3>
       {rows.map(c=><article key={c.sha}><button onClick={()=>compare(c)}>{c.title}</button>{c.body&&<p className="commitLine">{c.body.split('\n')[0]}</p>}<small>{c.author} · {new Date(c.date).toLocaleString()} · <a href={/^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\//.test(c.url)?c.url:undefined} target="_blank" rel="noreferrer">{c.sha.slice(0,8)} ↗</a></small></article>)}

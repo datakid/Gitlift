@@ -12,7 +12,7 @@ export function ReviewDialog({state}:{state:WorkspaceState}){
   const [limit,extend]=useState(60);
   const [accepted,accept]=useState<typeof review>();
   if(modal!=='Review push') return null;
-  if(!review) return warning&&!busy?<button className="outlineBtn" onClick={()=>{checked.current.set(warning.file,warning.path);prepare();}}>I checked {warning.path} for secrets — include it anyway this session</button>:null;
+  if(!review) return warning&&!busy?<button className="outlineBtn" onClick={()=>{checked.current.set(warning.file,warning.path);prepare();}}>I checked {warning.path} for secrets — include it anyway this session</button>:state.error&&!busy?<button className="outlineBtn" onClick={prepare}>Try again</button>:null;
   const conflicts=review.some(r=>r.rows.some(row=>row.conflict));
   const changed=review.some(r=>r.changes.length);
   return <><CommitFields id="reviewTitle" disabled={!!busy} value={d.message} onChange={message=>state.patch({message})}/>

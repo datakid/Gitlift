@@ -1,4 +1,5 @@
 import { payload } from "../core/encode";
+import { Interrupted, away, lull, pause, stopSignal, transfer } from "../core/net";
 export async function exchange(lab:boolean,body:URLSearchParams){
   const response=await fetch(lab?'https://gitlab.com/oauth/token':'/oauth/github',{method:'POST',body,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(30000)});
   if(!response.ok) throw Error('Sign-in rejected. Check the app registration and retry.');
@@ -32,7 +33,15 @@ export function detailLine(error: unknown) {
 export function needsReview(error: unknown) {
   return error instanceof ProviderError && error.code === "protected";
 }
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const OFFLINE_LIMIT = 600000;
+type Options = {
+  /** Repeatable, and waits out provider rate limits. */
+  patient?: (text: string) => void;
+  /** A write that is harmless to repeat. */
+  again?: boolean;
+  /** A POST that only reads. */
+  read?: boolean;
+};
 function seconds(headers: Headers) {
   const retry = headers.get("retry-after");
   const reset =
@@ -97,40 +106,51 @@ export function http(provider: "GitHub" | "GitLab" | "Codeberg", token: string) 
     method: Method,
     path: string,
     body?: unknown,
-    opts?: { signal?: AbortSignal; patient?: (text: string) => void },
+    opts?: Options,
   ): Promise<T> {
-    const repeatable = method === "GET" || !!opts?.patient;
-    const send = () => fetch(root + path, {
+    const reading = method === "GET" || !!opts?.read;
+    const repeatable = reading || !!opts?.patient || !!opts?.again;
+    const content = body === undefined ? undefined : payload(body);
+    // Uploads get a minute plus time for their size at about 50 KB/s.
+    const limit = reading ? 30000 : Math.min(180000, 60000 + (content?.size ?? 0) / 50);
+    const stop = stopSignal();
+    const init: RequestInit = {
       method,
       headers: {
         Authorization: `${provider==='Codeberg'?'token':'Bearer'} ${token}`,
-        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(content ? { "Content-Type": "application/json" } : {}),
       },
-      body: body === undefined ? undefined : payload(body),
+      body: content,
       credentials: "omit",
       cache: "no-store",
-      signal: opts?.signal ?? AbortSignal.timeout(180000),
       referrerPolicy: "no-referrer",
       redirect: "error",
-    });
-    for (let attempt = 0; ; attempt++) {
-      const again = repeatable && attempt < 3 && !opts?.signal?.aborted;
-      const response = await send().catch(() => null);
-      if (!response) {
-        if (again) {
-          await sleep(500 * 2 ** attempt);
-          continue;
-        }
-        throw Error(
-          "Connection interrupted. Check your network and remote history before retrying.",
-        );
-      }
-      if (response.status === 204) return undefined as T;
-      if (again && response.status >= 500) {
-        await sleep(500 * 2 ** attempt);
+    };
+    let sent = false,
+      drops = 0,
+      failures = 0,
+      limits = 0,
+      since = 0;
+    for (;;) {
+      if (stop?.aborted) throw new Interrupted(sent, true);
+      if (!reading) sent = true;
+      const reply = await transfer(root + path, init, limit, stop).catch(() => null);
+      if (!reply) {
+        if (stop?.aborted) throw new Interrupted(sent, true);
+        since ||= Date.now();
+        const offline = away();
+        if (!repeatable || (offline ? Date.now() - since > OFFLINE_LIMIT : drops >= 5))
+          throw new Interrupted(sent);
+        await lull(offline ? 15000 : 500 * 2 ** drops++, stop);
         continue;
       }
-      const data: unknown = await response.json().catch(() => null);
+      since = 0;
+      const { response, data } = reply;
+      if (response.status === 204) return undefined as T;
+      if (repeatable && failures < 3 && response.status >= 500) {
+        await lull(500 * 2 ** failures++, stop);
+        continue;
+      }
       const issue = data as {
         errors?: { message?: string }[];
         message?: string;
@@ -142,12 +162,12 @@ export function http(provider: "GitHub" | "GitLab" | "Codeberg", token: string) 
       const wait = seconds(response.headers);
       if (
         opts?.patient &&
-        attempt < 12 &&
+        limits++ < 12 &&
         wait <= 900 &&
         limited(response, detail)
       ) {
         opts.patient(`provider limit reached, resuming in ${delay(response.headers)}`);
-        await sleep(wait * 1000 + 500);
+        await pause(wait * 1000 + 500, stop);
         continue;
       }
       const guarded = provider === "GitHub" && protectedDetail.test(detail);

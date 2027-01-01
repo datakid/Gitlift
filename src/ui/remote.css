@@ -26,6 +26,14 @@
   .rewindBar button:last-child{grid-column:1/-1}
 }
 
+.link-state span{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;background:color-mix(in srgb,var(--edited) 15%,transparent);color:var(--edited);font-size:12.5px;white-space:nowrap}
+.link-state b{font-weight:600}
+.working{display:flex;align-items:center;gap:10px;color:var(--soft)}
+.working span{flex:1;min-width:0}
+.stale{display:flex;align-items:center;gap:12px;margin:0 18px 10px;border-radius:10px}
+.stale span{flex:1;min-width:0}
+@media(max-width:820px){.link-state b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.link-state span{padding:6px}}
+
 .delta{min-width:0;padding:8px 0}
 .delta summary{cursor:pointer;overflow-wrap:anywhere}
 .delta pre{max-height:340px;overflow:auto;margin-top:8px;padding:10px 0;border-radius:8px;background:var(--hover);font:12.5px/1.6 var(--mono);white-space:pre}

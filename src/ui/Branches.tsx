@@ -14,8 +14,10 @@ export function Branches({state:s}:Props){
   const [after,setAfter]=useState<string|undefined>();
   const [filter,setFilter]=useState('');
   const [diff,setDiff]=useState<{name:string;rows:Difference[]}>();
+  const [error,warn]=useState(''),[attempt,retry]=useState(0);
   useEffect(()=>{
     let active=true;
+    warn('');
     const load=async()=>{
       if(api.branchList){
         const page=await api.branchList(repo);
@@ -30,10 +32,10 @@ export function Branches({state:s}:Props){
         setList(rows);
       }
     };
-    load().catch(e=>{if(active)s.expire(e);});
+    load().catch(e=>{if(active){s.expire(e);warn(e instanceof Error?e.message:'Could not load branches.');}});
     api.proposals(repo).then(p=>{if(active)set(p);}).catch(e=>{if(active)s.expire(e);});
     return ()=>{active=false;};
-  },[provider,repo]);
+  },[provider,repo,attempt]);
   function loadMore(){
     if(!api.branchList||!after)return;
     run('Loading branches',async()=>{
@@ -95,7 +97,8 @@ export function Branches({state:s}:Props){
       <div className="tools">{(['merge','squash','close'] as const).map(action=><button key={action} onClick={()=>decide(p,action)}>{action[0].toUpperCase()+action.slice(1)}</button>)}</div></article>;})}
     <strong>Branches</strong>
     <input type="search" aria-label="Filter branches" placeholder="Filter branches" value={filter} onChange={e=>setFilter(e.target.value)}/>
-    {!list?<p>Loading branches…</p>:!shown.length?<p>No branches match.</p>:shown.map(row=>{
+    {error&&<p>{error} <button className="link" onClick={()=>retry(n=>n+1)}>Try again</button></p>}
+    {!list?!error&&<p>Loading branches…</p>:!shown.length?<p>No branches match.</p>:shown.map(row=>{
       const request=(rows||[]).find(p=>p.source===row.name)||row.request&&{id:row.request.number,title:row.request.title,url:row.request.url,source:row.name,target:branch,state:'Open',sha:''};
       return <article key={row.name}>
         <strong>{row.name}{row.name===branch&&' · current'}{row.canPush===false&&<Lock aria-label="Cannot push here"/>}</strong>

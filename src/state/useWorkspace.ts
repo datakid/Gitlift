@@ -13,6 +13,8 @@ import { backup } from "../ui/files";
 import {plan,type Plan} from '../core/plan';
 import {SecretWarning} from '../core/validate';
 import { ProviderError, detailLine, needsReview } from "../providers/http";
+import { Interrupted, begin, checkStopped, end } from "../core/net";
+import { landed, openBranch, openRequest, uncertain, type Arrived } from "../providers/landing";
 import type { Gate, Pitch } from "../providers/types";
 export const bytes = (n: number) =>
   n < 1024
@@ -224,8 +226,11 @@ export function useWorkspace() {
     document.addEventListener("click", away);
     return () => document.removeEventListener("click", away);
   }, []);
+  const task = useRef<AbortController | undefined>(undefined);
+  const stop = () => task.current?.abort();
   async function run(title: string, job: () => Promise<void>) {
-    if (busy || !ready) return;
+    if (busy || task.current || !ready) return;
+    const mine = (task.current = begin());
     wait(title);
     warn("");
     try {
@@ -238,9 +243,21 @@ export function useWorkspace() {
       warn(text);
       notify(text);
     } finally {
+      end(mine);
+      task.current = undefined;
       wait("");
     }
   }
+  const [writing, hold] = useState(false);
+  useEffect(() => {
+    if (!writing) return;
+    const leave = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener("beforeunload", leave);
+    return () => window.removeEventListener("beforeunload", leave);
+  }, [writing]);
   async function add(items: Item[]) {
     if (!items.length) return;
     if (explorer.current.frozen) throw Error('Go back to now before adding files.');
@@ -350,15 +367,35 @@ export function useWorkspace() {
     refresh(n=>n+1);
     return next;
   }
+  // Plans whose commit may have arrived without a reply. The next push looks for it first.
+  const unsure=useRef(new WeakSet<Plan>());
+  // Review branches this session created or may have created, so a retry can continue on them.
+  const started=useRef(new Set<string>());
+  const [unopened,setUnopened]=useState<{provider:string;repo:string;branch:string;pitch:Pitch}>();
+  const sentBy=(t:Draft,p:Plan)=>({expectedHead:p.sha,message:t.message,upserts:p.upserts,deletions:p.deletions});
   async function send(t:Draft,p:Plan,target:string){
-    const data=await contents(p.upserts,done=>wait(`Preparing ${t.provider} · ${bytes(done)}`));
-    wait(`Pushing to ${t.provider}`);
-    const {url}=await service(t.provider).commit(t.repo,target,{
-      expectedHead:p.sha,
-      message:t.message,
-      upserts:p.upserts.map(({path,from,file,mode},i)=>({path,base64:data[i],file,mode:mode||p.modes?.get(from||path)})),
-      deletions:p.deletions,
-    },p.existing,text=>wait(`Pushing to ${t.provider} · ${text}`));
+    const mine=task.current;
+    // Parallel workers can report after the action ended, which must not lock the screen again.
+    const tell=(text:string)=>{if(mine&&task.current===mine)wait(text);};
+    const data=await contents(p.upserts,done=>{checkStopped();tell(`Preparing ${t.provider} · ${bytes(done)}`);});
+    checkStopped();
+    tell(`Pushing to ${t.provider}`);
+    hold(true);
+    try{
+      const {url}=await service(t.provider).commit(t.repo,target,{
+        expectedHead:p.sha,
+        message:t.message,
+        upserts:p.upserts.map(({path,from,file,mode},i)=>({path,base64:data[i],file,mode:mode||p.modes?.get(from||path)})),
+        deletions:p.deletions,
+      },p.existing,text=>tell(`Pushing to ${t.provider} · ${text}`));
+      unsure.current.delete(p);
+      record(t,target,url);
+    }catch(e){
+      if(e instanceof Interrupted)unsure.current.add(p);
+      throw e;
+    }finally{hold(false);}
+  }
+  function record(t:Draft,target:string,url:string){
     log(old=>[{url,title:splitMessage(t.message).title,target:`${t.provider} · ${t.repo} · ${target}`,date:new Date().toLocaleString()},...old].slice(0,100));
   }
   async function commitNow(items:Item[],text:string,rest:Item[]){
@@ -372,66 +409,95 @@ export function useWorkspace() {
     refresh(n=>n+1);
     notify(`Committed to ${d.branch}.`);
   }
-  function push(pitch?:import('../providers/types').Pitch) {
+  function finish(){
+    refresh(n=>n+1);
+    patch({items:[],message:""});
+    open('Push successful');
+  }
+  const unfinished=(e:Interrupted,host:string)=>e.sent
+    ?`${e.stopped?'Stopped':'Connection lost'} before ${host} confirmed the commit. Your changes and review are still here. Push again and GitLift will first check whether it arrived.`
+    :e.message;
+  async function propose(t:Draft,p:Plan,pitch:Pitch){
+    const api=service(t.provider);
+    const key=JSON.stringify([t.provider,t.repo,pitch.source]);
+    const resume=started.current.has(key);
+    let created=false,committed=false,found:Arrived|undefined;
+    try{
+      link(await sendForReview({
+        createBranch:async(source,from)=>{
+          try{found=await openBranch(api,t.repo,source,from,sentBy(t,p),resume);}
+          catch(e){if(uncertain(e))started.current.add(key);throw e;}
+          started.current.add(key);
+          created=true;
+        },
+        commit:async source=>{
+          if(found)record(t,source,found.url);
+          else if(p.changes.length)await send(t,p,source);
+          committed=true;
+          setUnopened({provider:t.provider,repo:t.repo,branch:t.branch,pitch});
+          finish();
+        },
+        openProposal:next=>openRequest(api,t.repo,t.branch,next),
+      },pitch,p.sha!));
+      setUnopened(undefined);
+    }catch(e){
+      expire(e);
+      if(committed)throw Error(`Committed on ${pitch.source}, but the request into ${t.branch} was not confirmed. Try opening it again.`+detailLine(e));
+      const why=e instanceof Interrupted?unfinished(e,t.provider):e instanceof Error?e.message:'Push failed';
+      throw Error((created?`Created ${pitch.source}. Send again to continue on it. `:'')+why+detailLine(e));
+    }
+  }
+  function openAgain(){
+    if(!unopened)return;
+    const {provider:host,repo,branch:target,pitch}=unopened;
+    if(!accounts[host])return connect(host);
+    run('Opening request',async()=>{
+      link(await openRequest(service(host),repo,target,pitch,true));
+      setUnopened(undefined);
+    });
+  }
+  function push(pitch?:Pitch) {
     if (!review) return;
     run("Pushing changes", async () => {
       link('');
+      setUnopened(undefined);
       if(!splitMessage(d.message).title.trim())throw Error('Add a commit title first.');
       await inspect({...d,items:[]});
       if(pitch){
         if(d.mirror||!review[0].sha||!pitch.title.trim()||!pitch.source.trim()) throw Error('Choose one initialized repository, a new branch and a title.');
         await inspect({...d,items:[],message:pitch.title+'\n'+pitch.description});
       }
+      const arrived:(Arrived|undefined)[]=[];
       for(const [i,t] of destinations.entries()) {
         if(await service(t.provider).head(t.repo,t.branch)!==review[i].sha){
-          compare(undefined);
+          const found=unsure.current.has(review[i])?await landed(service(t.provider),t.repo,t.branch,sentBy(t,review[i])):undefined;
+          if(found&&found!=='changed'){arrived[i]=found;continue;}
           const next=await Promise.all(destinations.map((target,j)=>movedReview(target,review[j])));
           compare(next);
           throw Error(`${t.provider} branch changed. Latest differences loaded. Review before confirming again.`);
         }
       }
-      if(pitch && destinations.length===1){
-        const t=destinations[0],api=service(t.provider);
-        let created=false,committed=false;
-        try{
-          link(await sendForReview({
-            createBranch:async(source,from)=>{await api.createBranch(t.repo,source,from);created=true;},
-            commit:async(source)=>{
-              if(review[0].changes.length)await send(t,review[0],source);
-              committed=true;
-              refresh(n=>n+1);
-              patch({items:[],message:""});
-              open('Push successful');
-            },
-            openProposal:p=>api.openProposal(t.repo,t.branch,p),
-          },pitch,review[0].sha!));
-        }catch(e){
-          expire(e);
-          if(committed) throw Error(`Committed on ${pitch.source}. Proposal not confirmed. Check the provider before opening one manually.`+detailLine(e));
-          if(created) compare(undefined);
-          throw Error(
-            (created?`Created ${pitch.source}. Check its history before retrying. `:'')+
-            (e instanceof Error?e.message:"Push failed")+
-            detailLine(e),
-          );
-        }
-        return;
-      }
-      if(pitch) await service(d.provider).createBranch(d.repo,pitch.source,review[0].sha!);
+      if(pitch&&!arrived[0])return propose(destinations[0],review[0],pitch);
       for (const [i, t] of destinations.entries()) {
+        const found=arrived[i];
+        if(found){record(t,t.branch,found.url);continue;}
         try {
           if (!review[i].changes.length) continue;
-          await send(t, review[i], pitch?.source||t.branch);
+          await send(t, review[i], t.branch);
         } catch (e) {
           expire(e);
-          if (!pitch && destinations.length === 1 && needsReview(e)) {
+          if (destinations.length === 1 && needsReview(e)) {
             setGate("review");
             throw Error(`${t.branch} only accepts reviewed changes. Nothing was lost.`+detailLine(e));
           }
-          compare(undefined);
           const pending = i ? `Still staged: ${destinations.slice(i).map(target => target.provider).join(', ')}. Earlier destinations completed. ` : '';
           if (i) update({ ...t, mirror: destinations[i+1] ? { provider: "Codeberg", repo: destinations[i+1].repo, branch: destinations[i+1].branch } : undefined });
-          if(!pitch&&e instanceof Error&&e.message.includes('Branch changed')){
+          if(e instanceof Interrupted){
+            if(i)compare(review.slice(i));
+            throw Error(pending+unfinished(e,t.provider));
+          }
+          compare(undefined);
+          if(e instanceof Error&&e.message.includes('Branch changed')){
             try {
               const next=await movedReview(t,review[i]);
               compare([next,...review.slice(i+1)]);
@@ -441,7 +507,6 @@ export function useWorkspace() {
             }
           }
           throw Error(
-            (pitch?`Created ${pitch.source}. Check its history before retrying. `:'')+
             pending +
               t.provider +
               ": " +
@@ -451,13 +516,7 @@ export function useWorkspace() {
           );
         }
       }
-      refresh(n=>n+1);
-      patch({ items: [], message: "" });
-      open('Push successful');
-      if(pitch){
-        try { link(await service(d.provider).openProposal(d.repo,d.branch,pitch)); }
-        catch(e){expire(e); throw Error(`Committed on ${pitch.source}. Proposal not confirmed. Check the provider before opening one manually.`);}
-      }
+      finish();
     });
   }
   function exportDraft() {
@@ -575,7 +634,7 @@ export function useWorkspace() {
     menu,
     toggle,
     modal,
-    busy,
+    busy, stop, unopened, openAgain,
     query,
     search,
     error,

@@ -1,6 +1,11 @@
-import {BookMarked,Check,ChevronDown,GitBranch,Monitor,Moon,Search,Sun,UserRoundPlus} from 'lucide-react';
+import {BookMarked,Check,ChevronDown,GitBranch,Monitor,Moon,Search,Sun,UserRoundPlus,WifiOff} from 'lucide-react';
 import {logo,Mark} from './Icon';
+import {useLink} from '../state/useLink';
 import type {WorkspaceState} from '../state/useWorkspace';
+function Connection(){
+  const link=useLink();
+  return <div className="link-state" role="status">{link!=='online'&&<span title={link==='offline'?'You can keep editing. Loading resumes when you are back online.':'Trying again'}><WifiOff/><b>{link==='offline'?'Offline':'Reconnecting'}</b></span>}</div>;
+}
 export function Header({state:s}:{state:WorkspaceState}){
   const {open,theme,menuButton,menu,themes,style,toggle,accounts,connect,mod,d}=s;
   const Theme=theme==='Dark'?Moon:theme==='Light'?Sun:Monitor;
@@ -12,6 +17,7 @@ export function Header({state:s}:{state:WorkspaceState}){
       {d.repo&&<button title={d.branch||'Choose a branch'} onClick={()=>s.branch()}><GitBranch/><span>{d.branch||'Choose a branch'}</span><ChevronDown/></button>}
     </div>}
     <div className="headEnd">
+      <Connection/>
       <button className="commands" title="Find anything" aria-label="Find anything" onClick={()=>open('Find anything')}><Search/><span>Find anything</span><kbd>{mod} K</kbd></button>
       <div className="popup">
         <button aria-label="Theme" title={'Theme: '+theme} onClick={menuButton('theme')}><Theme/></button>

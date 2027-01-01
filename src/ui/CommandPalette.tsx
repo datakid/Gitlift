@@ -94,6 +94,9 @@ export function CommandPalette({ state }: { state: WorkspaceState }) {
                 {r.name}
               </button>
             ))}
+            {!busy && error && !repos.length && (
+              <button onClick={() => state.repository(provider)}>Try again</button>
+            )}
             {!busy && !error && !foundRepos.length && (
               <p>No repositories found. Check token access or your search.</p>
             )}
@@ -110,6 +113,9 @@ export function CommandPalette({ state }: { state: WorkspaceState }) {
                 {b}
               </button>
             ))}
+            {!busy && error && !branches.length && (
+              <button onClick={() => state.branch(current)}>Try again</button>
+            )}
             {!busy && !error && !branches.length ? (
               <button
                 onClick={() => {

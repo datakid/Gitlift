@@ -10,7 +10,7 @@
 2. Open a file to edit it. Rename, move, delete, download, replace or create files. Uploads and dropped files go into the open folder.
 3. Open **Changes**, compare each file, write a title and an optional description, then choose **Review & push**. Pick **Both** (GitHub + GitLab) or **All 3** there to send to several hosts. **Commit now** in the editor sends a single file.
 
-**Multiple destinations are independent.**  GitLift checks branch heads, then writes in order: GitHub → GitLab → Codeberg. If a write fails, earlier commits stay in place. The failed and unattempted destinations remain staged. Check remote history before retrying, especially after a timeout. This copies staged changes, not repository history.
+**Multiple destinations are independent.**  GitLift checks branch heads, then writes in order: GitHub → GitLab → Codeberg. If a write fails, earlier commits stay in place. The failed and unattempted destinations remain staged. If a reply is lost, GitLift looks for the commit on the branch before sending anything again. This copies staged changes, not repository history.
 
 **Files** shows the first destination. Select one initialized repository for branches, proposals, commit history, restore, and revert. Press `Ctrl/⌘ K` to find a file or an action, or `?` for help.
 
@@ -22,6 +22,15 @@
 - **Guided connection.** The token page opens with the name and permissions filled in on GitHub and GitLab. Codeberg shows the permissions to choose.
 - **Faster repository switching.** The repository list is kept in memory, shown at once and refreshed in the background. It clears on disconnect.
 
+## When the connection drops
+
+- **Loading retries by itself.** Stalled requests time out. While the browser is offline, loading waits up to 10 minutes and resumes when the connection returns. The header shows `Offline` or `Reconnecting`.
+- **Stop** appears beside every running action and gives control back at once. Stopping a push cannot recall a request that already reached the provider, so the next push checks for it first.
+- **A commit is never blindly repeated.** When the reply is lost, GitLift looks for a commit with the same parent, title and file contents. If it is there, the push counts as delivered. If not, the draft and review stay open.
+- **Send for review** continues on the branch or pull request an interrupted attempt created, as long as the review stays open. If only the pull request is missing, **Open the request** tries that step again.
+- A failed refresh keeps the loaded files on screen, and closing the tab during a push asks first.
+- **Opens offline.** In the production build, `public/sw.js` stores the app page, icons and manifest after the first visit. It never caches provider requests, tokens or repository data, and it does not push in the background. Repository files still need a connection. GitLift can also be installed as an app.
+
 ## File manager
 
 - **Move and pick.** Drag files or folders onto a folder or breadcrumb to move them. Ctrl/⌘-click or Shift-click a row to pick it. Keys: arrows move, `X` picks, `Backspace` goes up, `/` searches, `Esc` clears.
@@ -31,7 +40,7 @@
 - Deleted files stay in the list, struck through, with an undo button. Deleting or moving a folder applies to the files inside it. Protected files are kept.
 - Search covers every folder. Very large repositories load one folder at a time, so search then covers opened folders only.
 - **Upload → Replace project** at the top level swaps the project for a local folder. Files missing from that folder are marked as deleted. The uploaded `.gitignore` rules apply. Review the result before pushing.
-- Drafts and push logs use the existing IndexedDB `gitlift-v1` record. `check.html` runs the file manager against a mock repository. Large trees can take time or hit provider limits; browser file access, memory, storage quotas and provider commit limits still apply.
+- Drafts and push logs use the existing IndexedDB `gitlift-v1` record. `check.html` runs the file manager against a mock repository, and `check-connection.html` interrupts pushes and reviews against one. Both log to the console. Large trees can take time or hit provider limits; browser file access, memory, storage quotas and provider commit limits still apply.
 
 ## Rewind, review and speed
 

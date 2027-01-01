@@ -30,6 +30,11 @@ export function HistoryDialog({ state }: { state: WorkspaceState }) {
       {["Push successful", "Push history"].includes(modal) && (
         <>
           {modal==='Push successful'&&/^https:\/\/(github\.com|gitlab\.com|codeberg\.org)\//.test(state.proposalUrl)&&<a href={state.proposalUrl} target="_blank" rel="noreferrer">View proposal ↗</a>}
+          {state.unopened && !state.busy && (
+            <button className="primary" onClick={state.openAgain}>
+              Open the request into {state.unopened.branch}
+            </button>
+          )}
           {history.length ? (
             history
           ) : (

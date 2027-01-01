@@ -1,4 +1,5 @@
 import {hash} from '../core/hash';
+import {stoppable} from '../core/net';
 import {get,update} from 'idb-keyval';
 import {resetTreeCache} from './trees';
 import {text} from '../core/diff';
@@ -16,7 +17,7 @@ export async function read(provider:string,repo:string,sha:string,load:Load){
   const hit=memory.get(key);
   if(hit) return hit;
   const active=pending.get(key);
-  if(active) return active;
+  if(active) return stoppable(active);
   const job=retrieve(key,sha,load).finally(()=>pending.delete(key));
   pending.set(key,job);
   return job;

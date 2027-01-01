@@ -8,7 +8,8 @@ function work<T>(files:Blob[],fallback:()=>Promise<T>){
   const worker=new Worker(new URL('./work.worker.ts',import.meta.url),{type:'module'});
   return new Promise<T>((resolve,reject)=>{
     worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data.result);
-    worker.onerror=()=>reject(Error('File processing failed. Try smaller files.'));
+    // The worker script is a separate download, so it can be missing while offline.
+    worker.onerror=()=>void fallback().then(resolve,reject);
     worker.postMessage(files);
   }).finally(()=>worker.terminate());
 }

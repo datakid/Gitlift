@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>GitLift connection check</title></head><body><div id="root"></div>
+<script type="importmap">{"imports":{"react":"./preview/react.js","@codemirror/state":"./preview/state.js","@codemirror/view":"./preview/view.js"}}</script>
+<script type="module">
+// Interrupts pushes against a mock repository. Nothing is sent to a provider.
+import {get,set} from './preview/idb.js';
+const saved=await get('gitlift-v1');
+const session=sessionStorage.getItem('gitlift-tab');
+const sha=n=>String(n).padStart(40,'a');
+const draft='# Portfolio\n\nHello there.\n';
+const bytes=new TextEncoder().encode(draft);
+const digest=await crypto.subtle.digest('SHA-1',new TextEncoder().encode(`blob ${bytes.length}\0${draft}`));
+const edited=[...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');
+let head=sha(1),mode='hang',writes=0,title='',down=false;
+let side='',sideHead='',sideTitle='',extra='',branches=0,pulls=0,pullMode='lost';
+const blobX=await crypto.subtle.digest('SHA-1',new TextEncoder().encode('blob 1\0x'));
+const shaX=[...new Uint8Array(blobX)].map(b=>b.toString(16).padStart(2,'0')).join('');
+const native=window.fetch;
+const reply=body=>new Response(JSON.stringify(body),{status:200});
+window.fetch=async(url,init)=>{
+  if(!String(url).startsWith('https://api.github.com'))return native(url,init);
+  if(down)throw new TypeError('network');
+  if(url.endsWith('/graphql')){
+    const body=JSON.parse(await init.body.text());
+    if(!body.query.includes('createCommitOnBranch'))return reply({data:{repository:{ref:{refUpdateRule:{viewerCanPush:true},rules:{nodes:[]}}}}});
+    writes++;
+    if(mode==='hang')return new Promise(()=>{});
+    const input=body.variables.input;
+    if(input.branch.branchName!=='main'){
+      sideTitle=input.message.headline;extra=input.fileChanges.additions[0].path;sideHead=sha(3);
+      throw new TypeError('network');
+    }
+    title=body.variables.input.message.headline;
+    head=sha(2);
+    throw new TypeError('network');
+  }
+  if(url.endsWith('/git/refs')){
+    const body=JSON.parse(await init.body.text());
+    const name=body.ref.replace('refs/heads/','');
+    if(side===name)return new Response(JSON.stringify({message:'Reference already exists'}),{status:422});
+    side=name;sideHead=body.sha;branches++;
+    throw new TypeError('network');
+  }
+  if(url.includes('/pulls')&&init.method==='POST'){
+    if(pullMode==='lost')throw new TypeError('network');
+    pulls++;
+    return reply({html_url:'https://github.com/mira/portfolio/pull/1'});
+  }
+  if(side&&url.endsWith('/branches/'+encodeURIComponent(side)))return reply({commit:{sha:sideHead}});
+  if(side&&url.includes('/commits?')&&url.includes(encodeURIComponent(side)))return reply([{sha:sideHead,html_url:'https://github.com/mira/portfolio/commit/'+sideHead,parents:[{sha:sha(2)}],commit:{message:sideTitle,author:{name:'mira',date:new Date().toISOString()}}}]);
+  if(url.includes('/git/trees/'+sha(3)))return reply({tree:[{path:'README.md',mode:'100644',size:26,sha:edited},{path:extra,mode:'100644',size:1,sha:shaX}],truncated:false});
+  if(url.includes('/branches/'))return reply({commit:{sha:head}});
+  if(url.includes('/commits?'))return reply(head===sha(2)?[{sha:head,html_url:'https://github.com/mira/portfolio/commit/'+head,parents:[{sha:sha(1)}],commit:{message:title,author:{name:'mira',date:new Date().toISOString()}}}]:[]);
+  if(url.includes('/git/trees/'))return reply({tree:[{path:'README.md',mode:'100644',size:26,sha:url.includes(sha(2))?edited:sha(6)}],truncated:false});
+  return reply([]);
+};
+sessionStorage.setItem('gitlift-tab',JSON.stringify({GitHub:{provider:'GitHub',token:'mock-token-000',user:'mira',remember:true}}));
+await set('gitlift-v1',{logs:[],d:{provider:'GitHub',repo:'mira/portfolio',branch:'main',message:'',items:[{path:'README.md',file:new Blob([draft]),base:sha(6)}]}});
+addEventListener('pagehide',()=>{
+  if(session)sessionStorage.setItem('gitlift-tab',session);else sessionStorage.removeItem('gitlift-tab');
+  void set('gitlift-v1',saved);
+});
+await import('./preview/start.js');
+const wait=ms=>new Promise(done=>setTimeout(done,ms));
+const button=text=>[...document.querySelectorAll('button')].find(e=>e.innerText.trim()===text&&!e.disabled);
+const until=async test=>{for(let i=0;i<100&&!test();i++)await wait(100);return test();};
+const press=async text=>{const node=await until(()=>button(text));if(!node)console.log('MISSING '+text);node?.click();await wait(200);};
+const dialog=()=>document.querySelector('dialog[open]')?.innerText.replace(/\s+/g,' ')||'(closed)';
+const report=(name,ok,detail='')=>console.log((ok?'PASS ':'FAIL ')+name+(ok?'':': '+detail));
+await until(()=>document.querySelector('.item'));
+document.querySelector('[title="Changes"]').click();await wait(300);
+document.querySelector('.push').click();
+await press('Confirm push');
+await until(()=>writes===1);
+await press('Stop');
+await until(()=>button('Confirm push'));
+report('stopped push keeps the review open',!!button('Confirm push')&&dialog().includes('still here'),dialog());
+report('stopped push keeps the draft',document.querySelectorAll('.changes article').length===1);
+mode='lost';
+await press('Confirm push');
+await until(()=>dialog().includes('Push successful'));
+report('lost reply is recognised as delivered',dialog().includes('Push successful'),dialog());
+report('no duplicate commit',writes===2,String(writes));
+document.querySelector('dialog[open] [aria-label="Close"]')?.click();await wait(300);
+report('draft is cleared after delivery',!document.querySelector('.changes article'));
+document.querySelector('[title="Files"]').click();await wait(500);
+down=true;
+document.querySelector('[aria-label="Refresh"]').click();
+await until(()=>document.querySelector('.link-state span'));
+report('badge shows reconnecting',!!document.querySelector('.link-state span'));
+for(let i=0;i<220&&!document.querySelector('.stale');i++)await wait(100);
+report('failed refresh keeps the files',!!document.querySelector('.stale')&&!!document.querySelector('.item'));
+down=false;
+document.querySelector('.stale button')?.click();
+await until(()=>!document.querySelector('.stale'));
+report('try again recovers',!document.querySelector('.stale')&&!!document.querySelector('.item'));
+const clip=new DataTransfer();clip.items.add(new File(['x'],'image.png',{type:'image/png'}));
+document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:clip,bubbles:true,cancelable:true}));await wait(600);
+document.querySelector('[title="Changes"]').click();await wait(300);
+writes=0;mode='hang';
+document.querySelector('.push').click();
+await press('Propose changes to main');
+await press('Create branch, push & propose');
+await until(()=>writes===1);
+await press('Stop');
+await until(()=>button('Create branch, push & propose'));
+report('stopped review keeps the draft and form',!!button('Create branch, push & propose')&&document.querySelectorAll('.changes article').length===1,dialog());
+mode='lost';
+await press('Create branch, push & propose');
+await until(()=>button('Open the request into main'));
+report('review resumes on the same branch with one commit',branches===1&&writes===2&&sideHead===sha(3),JSON.stringify({branches,writes,sideHead})+dialog());
+pullMode='ok';
+await press('Open the request into main');
+await until(()=>dialog().includes('View proposal'));
+report('pull request can be opened again',pulls===1&&dialog().includes('View proposal'),dialog());
+report('main was not touched by the review',head===sha(2));
+report('no overflow',document.documentElement.scrollWidth<=innerWidth);
+console.log('done');
+document.body.dataset.done='1';
+</script></body></html>

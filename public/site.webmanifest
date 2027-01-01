@@ -1,5 +1,6 @@
 {
-  "name":"GitLift", "short_name":"GitLift", "start_url":"./",
+  "id":"./", "name":"GitLift", "short_name":"GitLift", "start_url":"./", "scope":"./", "display":"standalone",
+  "description":"Edit a GitHub, GitLab or Codeberg repository like a folder.",
   "theme_color":"#0f172a", "background_color":"#f6f8fb",
   "icons":[{"src":"lift-solid.svg","sizes":"any","type":"image/svg+xml"},{"src":"apple-touch-icon.png","sizes":"180x180","type":"image/png"}]
 }

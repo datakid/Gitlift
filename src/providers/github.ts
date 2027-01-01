@@ -4,6 +4,7 @@ import {read} from './blob';
 import { githubPayload, type ChangeSet } from "../core/commit";
 import { text } from "../core/diff";
 import { pool } from "../core/pool";
+import { Interrupted } from "../core/net";
 import { http } from "./http";
 import { checkChanges, parts, enc, moved, resolveHead, reviewAt, reviewFromTree, touchedFolders } from "./shared";
 import { fullTree } from "./trees";
@@ -88,15 +89,18 @@ export function github(token: string): GitProvider {
       progress?.(`${done} of ${c.upserts.length} files`);
     }
     if (removals.length) await flush(removals);
+    // Both steps are safe to repeat: an unused commit stays invisible, and the branch moves to one fixed commit.
     const commit = await request<{ sha: string; html_url: string }>(
       "POST",
       git + "/commits",
       { message: c.message.trim(), tree, parents: [c.expectedHead] },
+      { again: true },
     );
     await request(
       "PATCH",
       git + "/refs/heads/" + branch.split("/").map(enc).join("/"),
       { sha: commit.sha, force: false },
+      { again: true },
     );
     return { url: commit.html_url, sha: commit.sha };
   }
@@ -117,7 +121,7 @@ export function github(token: string): GitProvider {
         query:
           "query BranchGate($owner:String!,$name:String!,$ref:String!){repository(owner:$owner,name:$name){ref(qualifiedName:$ref){refUpdateRule{viewerCanPush} rules(first: 50){nodes{type}}}}}",
         variables: { owner, name, ref: "refs/heads/" + branch },
-      });
+      }, { read: true });
       const ref = result.data?.repository?.ref;
       if (!ref) return "unknown";
       const rules = (ref.rules?.nodes ?? []).map((node) => node?.type ?? "");
@@ -159,7 +163,7 @@ export function github(token: string): GitProvider {
       }>("POST", "/graphql", {
         query: branchQuery,
         variables: { owner, name, after: after || null },
-      });
+      }, { read: true });
       const refs = result.data?.repository?.refs;
       if (!refs) throw Error("unavailable");
       const branches: BranchInfo[] = (refs.nodes ?? []).flatMap((node) => {
@@ -192,7 +196,8 @@ export function github(token: string): GitProvider {
         branches,
         after: refs.pageInfo?.hasNextPage ? refs.pageInfo.endCursor || undefined : undefined,
       };
-    } catch {
+    } catch (e) {
+      if (e instanceof Interrupted) throw e;
       const names = await branches(repo);
       return { branches: names.map((name) => ({ name })) };
     }

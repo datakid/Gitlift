@@ -1,3 +1,4 @@
+import { stoppable } from "../core/net";
 import type { BranchInfo, Entry, Repo, Revision } from "./types";
 
 const trees = new Map<string, Entry[] | null>();
@@ -26,7 +27,7 @@ export async function fullTree(
   const id = key(provider, repo, sha);
   if (trees.has(id)) return trees.get(id)!;
   const active = treeJobs.get(id);
-  if (active) return active;
+  if (active) return stoppable(active);
   const gen = generation;
   const job = load(repo, sha)
     .then((rows) => {

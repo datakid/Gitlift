@@ -104,6 +104,8 @@ function Explorer({state:s}:Props){
   useEffect(()=>{
     let active=true;
     warn('');close();choose(new Set());
+    // A failed refresh keeps these files on screen, so they must not be the rewound ones.
+    if(then.current)showTree(now.current);
     leaveRewind();
     (async()=>{
       const sha=await api.head(repo,branch);
@@ -465,7 +467,8 @@ function Explorer({state:s}:Props){
       {strip}
       {frozen&&<div className="bringAll"><button className="outlineBtn" disabled={!!s.busy||loading} onClick={()=>bring(dir?{kind:'folder',path:dir}:{kind:'all'})}>Bring back {dir?nameOf(dir):'everything'}</button></div>}
       <input ref={project} type="file" multiple hidden {...{webkitdirectory:''}} onChange={e=>{const files=Array.from(e.target.files||[]);e.target.value='';swap(files);}}/>
-      {error?<div className="blank"><h3>Could not open this repository</h3><p>{error}</p><button className="outlineBtn" onClick={()=>refresh(n=>n+1)}><RefreshCw/>Try again</button></div>
+      {error&&dirs&&<p className="notice stale" role="alert"><span>Could not refresh, so these files may be out of date. {error}</span><button className="outlineBtn" onClick={()=>refresh(n=>n+1)}><RefreshCw/>Try again</button></p>}
+      {error&&!dirs?<div className="blank"><h3>Could not open this repository</h3><p>{error}</p><button className="outlineBtn" onClick={()=>refresh(n=>n+1)}><RefreshCw/>Try again</button></div>
       :!dirs?<div className="loading" role="status" aria-label="Opening repository">{[62,40,74,51,33].map(width=><i key={width} style={{width:width+'%'}}/>)}</div>
       :!rows.length?<div className="blank"><Glyph path="" folder big/><h3>{seek.trim()?'No files match':dir?'This folder is empty':'This repository is empty'}</h3><p>{seek.trim()?'Try part of a file or folder name.':'Drop or paste files here, or use New and Upload above.'}</p></div>
       :<FileList key={dir+view} readOnly={frozen} bring={row=>bring({kind:row.folder?'folder':'file',path:row.path})} rows={rows} view={view} flat={!!seek.trim()} focus={walked.current} up={()=>{if(dir)visit(parentOf(dir));}} peek={peek} hold={list=>{held.current=list;}} into={into} selection={selection} sort={sort} choose={choose} order={order} open={open} rename={rename} remove={remove}

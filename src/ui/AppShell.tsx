@@ -125,9 +125,10 @@ export function AppShell({ state }: { state: WorkspaceState }) {
             <ConfirmDialog state={state} />
             <Session state={state} />{" "}
             {busy && (
-              <p>
-                <LoaderCircle className="animate-spin" /> {busy}…
-              </p>
+              <div className="working" role="status">
+                <LoaderCircle className="animate-spin" /> <span>{busy}…</span>
+                <button type="button" className="outlineBtn" onClick={state.stop}>Stop</button>
+              </div>
             )}
             {error && <p className="error">{error}</p>}
           </div>
