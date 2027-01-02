@@ -16,7 +16,7 @@ it("pushes 360 files as one commit in batches, splitting heavy ones", async () =
   let commits = 0;
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
-    expect(path).not.toBe("/graphql");
+    if (path === "/graphql") return json({ message: "Something went wrong" }, 502);
     if (path.includes("/branches/")) return json({ commit: { sha: "abc" } });
     if (path.endsWith("/git/commits/abc")) return json({ tree: { sha: "t" } });
     if (path.endsWith("/git/trees")) {
@@ -70,4 +70,18 @@ it("does not upload the same file again after a failed push", async () => {
   broken = false;
   await expect(api.commit("team/demo", "main", binary, new Set())).resolves.toMatchObject({ sha: "new" });
   expect(blobs).toBe(1);
+});
+
+it("retries a download that drops part way and verifies it", async () => {
+  const { hash } = await import("../core/hash");
+  const sha = await hash(new Blob(["hello"]));
+  let calls = 0;
+  vi.stubGlobal("fetch", async () =>
+    ++calls === 1
+      ? new Response(new ReadableStream({ start: (c) => c.error(new Error("dropped")) }))
+      : json({ content: btoa("hello"), size: 5, encoding: "base64" }),
+  );
+  const blob = await getProvider("GitHub", "").readBlob("team/demo", sha);
+  expect(await blob.text()).toBe("hello");
+  expect(calls).toBe(2);
 });

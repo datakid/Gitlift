@@ -34,9 +34,15 @@ const removed: Item[] = base.slice(120).map(({ path }) => ({
   file: new Blob(),
   remove: true,
 }));
-const batch = Array.from({ length: 401 }, (_, i) =>
-  file(`ci-lift/batch/b${i}.txt`, `batch file ${i}\n`),
-);
+const batch = [
+  ...Array.from({ length: 401 }, (_, i) =>
+    file(`ci-lift/batch/b${i}.txt`, `batch file ${i}\n`),
+  ),
+  ...Array.from({ length: 30 }, (_, i): Item => ({
+    path: `ci-lift/batch/bin${i}.bin`,
+    file: new Blob([new Uint8Array([0, 255, 254, i])]),
+  })),
+];
 
 async function lift(items: Item[], message: string, target = branch) {
   const draft: Draft = {
@@ -82,7 +88,7 @@ async function oneCommitOn(sha: string, parent: string, target = branch) {
   expect(latest.parents).toEqual([parent]);
 }
 
-it("lifts 194 changes as one commit, then 401 new files, verified by blob SHA", async () => {
+it("lifts 194 changes as one commit, then 431 text and binary files, verified by blob SHA", async () => {
   if (!token || !repo || !run)
     throw Error("LIVE_TOKEN, LIVE_REPO and LIVE_RUN must be set by the live workflow.");
   let failure: unknown;
@@ -108,7 +114,7 @@ it("lifts 194 changes as one commit, then 401 new files, verified by blob SHA", 
       expect(tree.get(item.path)?.sha).toBe(await hash(item.file));
     for (const item of removed) expect(tree.has(item.path)).toBe(false);
 
-    const third = await lift(batch, "ci-lift: 401 new files at once");
+    const third = await lift(batch, "ci-lift: 431 new files at once");
     await oneCommitOn(third.sha, second.sha);
     tree = await treeOf(third.sha);
     for (const item of batch)

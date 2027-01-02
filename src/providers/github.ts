@@ -249,17 +249,26 @@ export function github(token: string): GitProvider {
   }
   async function write(repo: string, branch: string, c: ChangeSet, progress?: Progress) {
     const size = c.upserts.reduce((sum, { base64 }) => sum + base64.size, 0);
-    if (
-      c.upserts.length + c.deletions.length > DIRECT_LIMIT ||
-      size > 5000000 ||
-      c.upserts.some(({ mode }) => mode === "100755")
-    )
+    const total = c.upserts.length + c.deletions.length;
+    if (total > 400 || size > 20000000 || c.upserts.some(({ mode }) => mode === "100755"))
       return writeTree(repo, branch, c, progress);
-    const result = await request<{
+    const signed = () => request<{
       data: {
         createCommitOnBranch: { commit: { url: string; oid: string } };
       };
     }>("POST", "/graphql", githubPayload(repo, branch, c));
+    let result;
+    try {
+      result = await signed();
+    } catch (e) {
+      const heavy =
+        (e instanceof Interrupted && !e.stopped) ||
+        (e instanceof ProviderError &&
+          (e.status === 413 || e.status >= 500 || /something went wrong|timed? ?out|too large|payload cannot be larger/i.test(e.message)));
+      if (!heavy || (total <= DIRECT_LIMIT && size <= 5000000) || (await head(repo, branch)) !== c.expectedHead) throw e;
+      progress?.("Too large for one signed commit. Uploading in batches, so it will not show as Verified.");
+      return writeTree(repo, branch, c, progress);
+    }
     const commit = result.data.createCommitOnBranch.commit;
     return { url: commit.url, sha: commit.oid };
   }
