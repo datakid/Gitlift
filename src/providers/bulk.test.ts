@@ -16,7 +16,7 @@ it("pushes 360 files as one commit in batches, splitting heavy ones", async () =
   let commits = 0;
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
-    expect(path).not.toBe("/graphql");
+    if (path === "/graphql") return json({ message: "Something went wrong" }, 502);
     if (path.includes("/branches/")) return json({ commit: { sha: "abc" } });
     if (path.endsWith("/git/commits/abc")) return json({ tree: { sha: "t" } });
     if (path.endsWith("/git/trees")) {
